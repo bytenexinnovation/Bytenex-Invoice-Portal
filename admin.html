@@ -54,19 +54,19 @@
 <div class="form-grid">
 <div>
 <label>Company Name</label>
-<input id="company" value="PIEBYTE" required>
+<input id="company" value="BYTENEX INNOVATION" required>
 </div>
 <div>
 <label>Company GSTIN</label>
-<input id="companyGST">
+<input id="companyGST" value="24FGMPP4418J1Z0">
 </div>
 <div class="span2">
 <label>Company Address</label>
-<textarea id="companyAddress" required></textarea>
+<textarea id="companyAddress" required>Bytenex Innovation, 1F, Property No. 452/1, Piludra, Ta. Prantij, Dist. Sabarkantha, Gujarat - 383120, India.\nLUT: AD240326017849V</textarea>
 </div>
 <div class="span2">
 <label>Phone / Email</label>
-<input id="companyContact">
+<input id="companyContact" value="Email: procurement@bytenexinnovation.in | Mobile: 9998266352 | State: 24-Gujarat">
 </div>
 </div>
 </section>
@@ -145,7 +145,7 @@
 </div>
 <div>
 <label>Authorized Signatory</label>
-<input id="signatory" value="For PIEBYTE">
+<input id="signatory" value="For BYTENEX INNOVATION">
 </div>
 <div class="span2">
 <label>Terms & Conditions</label>
@@ -484,256 +484,232 @@ Save Invoice & Download PDF
     // 8. PDF GENERATION
     // =====================================
 
-    function pdf(d, jsPDFClass) {
+function pdf(d, jsPDFClass) {
 
-        let p = new jsPDFClass();
+    const p = new jsPDFClass({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4'
+    });
 
-        let y = 18;
-        let L = 15;
-        let R = 195;
+    const W = p.internal.pageSize.getWidth();
+    const H = p.internal.pageSize.getHeight();
+    const L = 14;
+    const R = W - 14;
+    const CONTENT_BOTTOM = H - 16;
+    let y = 18;
 
-        const txt = (s, x, yy, size = 9) => {
+    // Standard PDF fonts do not reliably support the ₹ symbol.
+    // "INR" is used to prevent missing-glyph boxes or broken characters.
+    const moneyPDF = n => 'INR ' + Number(n || 0).toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
 
-            p.setFontSize(size);
-            p.text(String(s || '-'), x, yy);
+    const setText = (value, x, yy, size = 8, bold = false, align = 'left') => {
+        p.setFont('helvetica', bold ? 'bold' : 'normal');
+        p.setFontSize(size);
+        p.setTextColor(35, 35, 35);
+        p.text(String(value ?? '-'), x, yy, { align });
+    };
 
-        };
-
-        const line = () => {
-
-            p.line(L, y, R, y);
-            y += 8;
-
-        };
-
-
-        // Company Header
-
-        p.setFont('helvetica', 'bold');
-        p.setTextColor(29, 66, 115);
-
-        txt(d.company.toUpperCase(), L, y, 22);
-
-        p.setTextColor(30);
-        txt('TAX INVOICE', R, y, 12);
-
-        y += 9;
-
-        p.setFont('helvetica', 'normal');
-        p.setTextColor(70);
-        p.setFontSize(8);
-
-        let companyAddr = p.splitTextToSize(d.companyAddress, 105);
-
-        p.text(companyAddr, L, y);
-
-        txt('GSTIN: ' + (d.companyGST || '-'), R, y, 8);
-
-        y += Math.max(companyAddr.length * 4, 8) + 4;
-
-        txt(d.companyContact, L, y, 8);
-
+    const drawLine = () => {
+        p.setDrawColor(75, 75, 75);
+        p.setLineWidth(0.25);
+        p.line(L, y, R, y);
         y += 7;
+    };
 
-        line();
+    const columns = {
+        desc: 14,
+        hsn: 83,
+        qty: 116,
+        rate: 141,
+        gst: 165,
+        amount: R
+    };
 
-
-        // Invoice Details
-
-        p.setFont('helvetica', 'bold');
-
-        txt('INVOICE DETAILS', L, y, 11);
-
-        y += 8;
-
-        p.setFont('helvetica', 'normal');
-
-        txt('Invoice No: ' + d.invoiceNo, L, y);
-        txt('Date: ' + d.invoiceDate, 110, y);
-
-        y += 7;
-
-        txt('Due Date: ' + (d.dueDate || '-'), L, y);
-        txt('Place of Supply: ' + (d.place || '-'), 110, y);
-
-        y += 8;
-
-        line();
-
-
-        // Customer Details
-
-        p.setFont('helvetica', 'bold');
-
-        txt('BILL TO', L, y);
-
-        y += 7;
-
-        p.setFont('helvetica', 'normal');
-
-        txt(d.customer, L, y, 10);
-
-        y += 6;
-
-        txt('GSTIN: ' + (d.customerGST || '-'), L, y);
-
-        y += 6;
-
-        let addr = p.splitTextToSize(d.address || '-', 110);
-
-        p.text(addr, L, y);
-
-        y += addr.length * 4 + 5;
-
-        line();
-
-
-        // Items Header
-
-        p.setFont('helvetica', 'bold');
-
-        txt('DESCRIPTION', L, y);
-        txt('HSN/SAC', 90, y);
-        txt('QTY', 120, y);
-        txt('RATE', 145, y);
-        txt('GST', 165, y);
-        txt('AMOUNT', R, y);
-
+    const drawItemsHeader = () => {
+        setText('DESCRIPTION', columns.desc, y, 8, true);
+        setText('HSN/SAC', columns.hsn, y, 8, true);
+        setText('QTY', columns.qty, y, 8, true, 'right');
+        setText('RATE', columns.rate, y, 8, true, 'right');
+        setText('GST', columns.gst, y, 8, true, 'right');
+        setText('AMOUNT', columns.amount, y, 8, true, 'right');
         y += 5;
+        drawLine();
+    };
 
-        line();
+    const addPage = (repeatItemsHeader = false) => {
+        p.addPage();
+        y = 18;
+        if (repeatItemsHeader) drawItemsHeader();
+    };
 
-        p.setFont('helvetica', 'normal');
-
-
-        // Items
-
-        d.items.forEach(it => {
-
-            let desc = p.splitTextToSize(it.desc || 'Item', 65);
-
-            let rowHeight = Math.max(desc.length * 4, 8);
-
-            if (y + rowHeight > 255) {
-
-                p.addPage();
-                y = 20;
-
-            }
-
-            p.text(desc, L, y);
-
-            txt(it.hsn || '-', 90, y, 8);
-            txt(it.qty, 120, y, 8);
-            txt(it.rate.toFixed(2), 145, y, 8);
-            txt(it.gst + '%', 165, y, 8);
-            txt(it.amount.toFixed(2), R, y, 8);
-
-            y += rowHeight;
-
-        });
-
-
-        // Totals
-
-        y += 3;
-        line();
-
-        if (y > 235) {
-
-            p.addPage();
-            y = 20;
-
+    const ensureSpace = (height, repeatItemsHeader = false) => {
+        if (y + height > CONTENT_BOTTOM) {
+            addPage(repeatItemsHeader);
         }
+    };
 
+    // COMPANY HEADER
+    p.setFont('helvetica', 'bold');
+    p.setFontSize(21);
+    p.setTextColor(29, 66, 115);
+    p.text(String(d.company || 'COMPANY').toUpperCase(), L, y);
+
+    setText('TAX INVOICE', R, y, 12, true, 'right');
+    y += 8;
+
+    p.setFont('helvetica', 'normal');
+    p.setFontSize(8);
+    p.setTextColor(65, 65, 65);
+
+    const companyAddr = p.splitTextToSize(String(d.companyAddress || ''), 112);
+    if (companyAddr.length) p.text(companyAddr, L, y);
+
+    setText('GSTIN: ' + (d.companyGST || '-'), R, y, 8, false, 'right');
+    y += Math.max(companyAddr.length * 4, 7);
+
+    if (d.companyContact) {
+        const contactLines = p.splitTextToSize(String(d.companyContact), 175);
         p.setFont('helvetica', 'normal');
+        p.setFontSize(8);
+        p.setTextColor(65, 65, 65);
+        p.text(contactLines, L, y);
+        y += contactLines.length * 4;
+    }
+    y += 3;
+    drawLine();
 
-        [
-            ['Subtotal', d.subtotal],
-            ['CGST', d.same ? d.tax / 2 : 0],
-            ['SGST', d.same ? d.tax / 2 : 0],
-            ['IGST', d.same ? 0 : d.tax]
+    // INVOICE DETAILS
+    setText('INVOICE DETAILS', L, y, 10, true);
+    y += 8;
 
-        ].forEach(([k, v]) => {
+    setText('Invoice No: ' + (d.invoiceNo || '-'), L, y);
+    setText('Date: ' + (d.invoiceDate || '-'), 110, y);
+    y += 7;
 
-            txt(k, 140, y);
-            txt(money(v), R, y);
+    setText('Due Date: ' + (d.dueDate || '-'), L, y);
+    setText('Place of Supply: ' + (d.place || '-'), 110, y);
+    y += 5;
+    drawLine();
 
-            y += 7;
+    // BILL TO
+    setText('BILL TO', L, y, 10, true);
+    y += 7;
 
-        });
+    setText(d.customer || '-', L, y, 9, true);
+    y += 6;
 
-        p.setFont('helvetica', 'bold');
+    setText('GSTIN: ' + (d.customerGST || '-'), L, y, 8);
+    y += 6;
 
-        txt('GRAND TOTAL', 140, y, 12);
-        txt(money(d.total), R, y, 12);
+    const customerAddress = p.splitTextToSize(String(d.address || '-'), 170);
+    p.setFont('helvetica', 'normal');
+    p.setFontSize(8);
+    p.text(customerAddress, L, y);
+    y += customerAddress.length * 4 + 4;
+    drawLine();
 
-        y += 9;
+    // ITEMS TABLE
+    drawItemsHeader();
+
+    (d.items || []).forEach(item => {
+        const descriptionLines = p.splitTextToSize(String(item.desc || 'Item'), 64);
+        const rowHeight = Math.max(descriptionLines.length * 4, 7);
+
+        ensureSpace(rowHeight + 5, true);
 
         p.setFont('helvetica', 'normal');
         p.setFontSize(8);
+        p.setTextColor(35, 35, 35);
+        p.text(descriptionLines, columns.desc, y);
 
+        setText(item.hsn || '-', columns.hsn, y, 8);
+        setText(item.qty ?? 0, columns.qty, y, 8, false, 'right');
+        setText(Number(item.rate || 0).toFixed(2), columns.rate, y, 8, false, 'right');
+        setText(Number(item.gst || 0) + '%', columns.gst, y, 8, false, 'right');
+        setText(Number(item.amount || 0).toFixed(2), columns.amount, y, 8, false, 'right');
 
-        // Amount in words
+        y += rowHeight;
+        p.setDrawColor(215, 215, 215);
+        p.line(L, y, R, y);
+        y += 5;
+    });
 
-        let amountWords = p.splitTextToSize(
-            'Amount in words: ' + words(d.total),
-            175
-        );
+    // TOTALS - keep the complete block together
+    ensureSpace(48);
 
-        p.text(amountWords, L, y);
+    y += 2;
+    drawLine();
 
-        y += amountWords.length * 5 + 5;
+    const totalRows = [
+        ['Subtotal', d.subtotal],
+        ['CGST', d.same ? Number(d.tax || 0) / 2 : 0],
+        ['SGST', d.same ? Number(d.tax || 0) / 2 : 0],
+        ['IGST', d.same ? 0 : Number(d.tax || 0)]
+    ];
 
-
-        // Bank Details
-
-        let bankText = p.splitTextToSize(
-            'Bank: ' + d.bank +
-            ' | A/C: ' + d.account +
-            ' | IFSC: ' + d.ifsc,
-            175
-        );
-
-        p.text(bankText, L, y);
-
-        y += bankText.length * 5 + 5;
-
-
-        // Terms
-
-        let termsText = p.splitTextToSize(
-            'Terms: ' + (d.terms || 'As mutually agreed'),
-            175
-        );
-
-        p.text(termsText, L, y);
-
-        y += termsText.length * 5 + 10;
-
-        if (y > 275) {
-
-            p.addPage();
-            y = 245;
-
-        }
-
-        p.setFont('helvetica', 'bold');
-
-        txt(d.signatory || 'For PIEBYTE', R, y, 9);
-
+    totalRows.forEach(([label, amount]) => {
+        setText(label, 145, y, 8);
+        setText(moneyPDF(amount), R, y, 8, false, 'right');
         y += 7;
+    });
 
-        p.setFont('helvetica', 'normal');
+    p.setDrawColor(45, 45, 45);
+    p.line(140, y - 3, R, y - 3);
+    setText('GRAND TOTAL', 140, y + 3, 11, true);
+    setText(moneyPDF(d.total), R, y + 3, 11, true, 'right');
+    y += 13;
 
-        txt('Authorized Signatory', R, y, 8);
+    // AMOUNT IN WORDS
+    const amountWords = p.splitTextToSize(
+        'Amount in words: ' + words(Number(d.total || 0)),
+        175
+    );
+    ensureSpace(amountWords.length * 5 + 7);
 
+    p.setFont('helvetica', 'normal');
+    p.setFontSize(8);
+    p.setTextColor(35, 35, 35);
+    p.text(amountWords, L, y);
+    y += amountWords.length * 5 + 5;
 
-        // Download
+    // BANK DETAILS
+    const bankDetails = 'Bank: ' + (d.bank || '-') +
+        ' | A/C: ' + (d.account || '-') +
+        ' | IFSC: ' + (d.ifsc || '-');
 
-        p.save(d.invoiceNo + '.pdf');
+    const bankLines = p.splitTextToSize(bankDetails, 175);
+    ensureSpace(bankLines.length * 5 + 7);
 
-    }
+    p.text(bankLines, L, y);
+    y += bankLines.length * 5 + 5;
+
+    // TERMS
+    const termsLines = p.splitTextToSize(
+        'Terms: ' + (d.terms || 'As mutually agreed'),
+        175
+    );
+    ensureSpace(termsLines.length * 5 + 7);
+
+    p.text(termsLines, L, y);
+    y += termsLines.length * 5 + 8;
+
+    // AUTHORIZED SIGNATORY
+    ensureSpace(18);
+
+    setText(d.signatory || 'For PIEBYTE', R, y, 9, true, 'right');
+    y += 7;
+    setText('Authorized Signatory', R, y, 8, false, 'right');
+
+    // DOWNLOAD
+    const safeFileName = String(d.invoiceNo || 'Invoice')
+        .replace(/[\/:*?"<>|]/g, '_');
+
+    p.save(safeFileName + '.pdf');
+}
 
 
     // =====================================
