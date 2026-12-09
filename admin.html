@@ -1,42 +1,822 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Create Invoice | Bytenex</title><link rel="stylesheet" href="css/style.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script></head>
-<body><header class="topbar"><a class="brand" href="index.html">BYTENEX<span>.</span></a><div class="head-actions"><a class="toplink" href="customer.html">Customer Portal</a><button class="btn smallbtn" id="logout">Logout</button></div></header>
-<main class="wrap narrow"><div class="page-heading"><p class="eyebrow">ADMIN WORKSPACE</p><h1>Create GST Invoice</h1><p class="muted">Fill in the details, save the record and download the PDF.</p></div>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+
+<title>Create Invoice | Piebyte</title>
+
+<link rel="stylesheet" href="css/style.css">
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
+
+</head>
+
+<body>
+
+<header class="topbar">
+    <a class="brand" href="index.html">PIEBYTE<span>.</span></a>
+
+    <div class="head-actions">
+        <a class="toplink" href="customer.html">Customer Portal</a>
+        <button class="btn smallbtn" id="logout">Logout</button>
+    </div>
+</header>
+
+<main class="wrap narrow">
+
+<div class="page-heading">
+    <p class="eyebrow">ADMIN WORKSPACE</p>
+    <h1>Create GST Invoice</h1>
+    <p class="muted">Create, save and download professional GST invoices.</p>
+</div>
+
 <form id="invoiceForm">
-<section class="form-card"><h2>Invoice Details</h2><div class="form-grid">
-<div><label>Invoice Number</label><input id="invoiceNo" required></div><div><label>Invoice Date</label><input id="invoiceDate" type="date" required></div>
-<div><label>Due Date</label><input id="dueDate" type="date"></div><div><label>Place of Supply / State</label><input id="place" placeholder="Gujarat"></div></div></section>
-<section class="form-card"><h2>Company Details</h2><div class="form-grid">
-<div><label>Company Name</label><input id="company" value="BYTENEX" required></div><div><label>Company GSTIN</label><input id="companyGST" placeholder="Enter GSTIN"></div>
-<div class="span2"><label>Company Address</label><textarea id="companyAddress" required placeholder="Full registered address"></textarea></div><div class="span2"><label>Phone / Email</label><input id="companyContact" placeholder="Phone and email"></div></div></section>
-<section class="form-card"><h2>Bill To – Customer Details</h2><div class="form-grid">
-<div><label>Customer / Company Name</label><input id="customer" required></div><div><label>Customer GSTIN</label><input id="customerGST"></div>
-<div class="span2"><label>Billing Address</label><textarea id="address" placeholder="Customer billing address"></textarea></div><div><label>Customer State</label><input id="customerState" placeholder="Gujarat"></div></div></section>
-<section class="form-card"><div class="section-head"><h2>Invoice Items</h2><button type="button" class="btn secondary smallbtn" id="addItem">＋ Add Item</button></div>
-<div class="table-scroll"><table><thead><tr><th>Description</th><th>HSN/SAC</th><th>Qty</th><th>Rate ₹</th><th>GST %</th><th>Amount ₹</th><th></th></tr></thead><tbody id="items"></tbody></table></div>
-<div class="totals"><div><span>Subtotal</span><b id="subtotal">₹0.00</b></div><div><span>CGST</span><b id="cgst">₹0.00</b></div><div><span>SGST</span><b id="sgst">₹0.00</b></div><div><span>IGST</span><b id="igst">₹0.00</b></div><div class="grand"><span>Grand Total</span><b id="grand">₹0.00</b></div></div></section>
-<section class="form-card"><h2>Bank & Additional Details</h2><div class="form-grid">
-<div><label>Bank Name</label><input id="bank"></div><div><label>Account Number</label><input id="account"></div><div><label>IFSC Code</label><input id="ifsc"></div><div><label>Authorized Signatory</label><input id="signatory" value="For BYTENEX"></div>
-<div class="span2"><label>Terms & Conditions</label><textarea id="terms" placeholder="Payment terms and conditions"></textarea></div></div></section>
-<div class="actions"><button class="btn" type="button" id="savePdf">Save Invoice & Download PDF</button><button class="btn secondary" type="reset">Clear Form</button></div>
-</form><p class="tiny">Records are stored only in this browser. They are not synced to other computers.</p></main>
-<script src="app.js"></script><script>
-if(!BytenexAuth.requireLogin()){}
-const $=id=>document.getElementById(id), money=n=>'₹'+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
-function nextNo(){let n=Number(localStorage.getItem('btxCounter')||0)+1;return 'BTX-'+new Date().getFullYear()+'-'+String(n).padStart(4,'0')}
-$('invoiceNo').value=nextNo();$('invoiceDate').value=new Date().toISOString().slice(0,10);
-function addItem(){let tr=document.createElement('tr');tr.innerHTML=`<td><input class="desc" required placeholder="Description"></td><td><input class="hsn" placeholder="HSN/SAC"></td><td><input class="qty" type="number" min="0.01" step="any" value="1"></td><td><input class="rate" type="number" min="0" step=".01" value="0"></td><td><select class="gst"><option>0</option><option>5</option><option>12</option><option selected>18</option><option>28</option></select></td><td class="amount">0.00</td><td><button type="button" class="btn danger smallbtn remove">×</button></td>`;$('items').appendChild(tr);tr.querySelectorAll('input,select').forEach(x=>x.addEventListener('input',calc));tr.querySelector('.remove').onclick=()=>{tr.remove();calc()};calc()}
-function calc(){let sub=0,tax=0;[...$('items').rows].forEach(r=>{let a=(+r.querySelector('.qty').value||0)*(+r.querySelector('.rate').value||0),t=a*(+r.querySelector('.gst').value||0)/100;sub+=a;tax+=t;r.querySelector('.amount').textContent=a.toFixed(2)});let same=($('place').value||'').trim().toLowerCase()===($('customerState').value||'').trim().toLowerCase();if(!$('place').value||!$('customerState').value)same=true;$('subtotal').textContent=money(sub);$('cgst').textContent=money(same?tax/2:0);$('sgst').textContent=money(same?tax/2:0);$('igst').textContent=money(same?0:tax);$('grand').textContent=money(sub+tax);return{sub,tax,total:sub+tax,same}}
-$('addItem').onclick=addItem;$('place').oninput=calc;$('customerState').oninput=calc;addItem();
-function getData(){let c=calc();return{invoiceNo:$('invoiceNo').value.trim(),invoiceDate:$('invoiceDate').value,dueDate:$('dueDate').value,place:$('place').value,company:$('company').value,companyGST:$('companyGST').value,companyAddress:$('companyAddress').value,companyContact:$('companyContact').value,customer:$('customer').value,customerGST:$('customerGST').value,address:$('address').value,customerState:$('customerState').value,items:[...$('items').rows].map(r=>({desc:r.querySelector('.desc').value,hsn:r.querySelector('.hsn').value,qty:+r.querySelector('.qty').value,rate:+r.querySelector('.rate').value,gst:+r.querySelector('.gst').value,amount:(+r.querySelector('.qty').value)*(+r.querySelector('.rate').value)})),subtotal:c.sub,tax:c.tax,total:c.total,same:c.same,bank:$('bank').value,account:$('account').value,ifsc:$('ifsc').value,signatory:$('signatory').value,terms:$('terms').value}}
-function words(n){let a=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],b=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];function u(x){return x<20?a[x]:b[Math.floor(x/10)]+(x%10?' '+a[x%10]:'')}function cv(x){if(!x)return 'Zero';let s='';for(let [v,l] of [[10000000,'Crore'],[100000,'Lakh'],[1000,'Thousand'],[100,'Hundred']])if(x>=v){s+=cv(Math.floor(x/v))+' '+l+' ';x%=v}return s+(x?u(x):'')}return 'Rupees '+cv(Math.floor(n))+' Only'}
-function pdf(d){if(!window.jspdf){alert('PDF library load nahi hui. Internet connection check karein.');return}let p=new jspdf.jsPDF(),y=18,L=15,R=195;const line=()=>{p.line(L,y,R,y);y+=8},txt=(s,x,yy,size=9)=>{p.setFontSize(size);p.text(String(s||'-'),x,yy)};p.setFont('helvetica','bold');p.setTextColor(29,66,115);txt(d.company.toUpperCase(),L,y,22);p.setTextColor(30);txt('TAX INVOICE',R,y,12);y+=9;p.setFont('helvetica','normal');p.setTextColor(70);p.setFontSize(8);p.text(p.splitTextToSize(d.companyAddress,105),L,y);txt('GSTIN: '+(d.companyGST||'-'),R,y,8);y+=12;txt(d.companyContact,L,y,8);y+=7;line();p.setFont('helvetica','bold');txt('INVOICE DETAILS',L,y,11);y+=8;p.setFont('helvetica','normal');txt('Invoice No: '+d.invoiceNo,L,y);txt('Date: '+d.invoiceDate,110,y);y+=7;txt('Due Date: '+(d.dueDate||'-'),L,y);txt('Place of Supply: '+(d.place||'-'),110,y);y+=8;line();p.setFont('helvetica','bold');txt('BILL TO',L,y);y+=7;p.setFont('helvetica','normal');txt(d.customer,L,y,10);y+=6;txt('GSTIN: '+(d.customerGST||'-'),L,y);y+=6;let addr=p.splitTextToSize(d.address||'-',110);p.text(addr,L,y);y+=addr.length*4+5;line();
-p.setFont('helvetica','bold');txt('DESCRIPTION',L,y);txt('HSN/SAC',90,y);txt('QTY',120,y);txt('RATE',145,y);txt('GST',165,y);txt('AMOUNT',R,y);y+=5;line();p.setFont('helvetica','normal');
-d.items.forEach(it=>{let desc=p.splitTextToSize(it.desc||'Item',65);if(y+Math.max(desc.length*4,8)>255){p.addPage();y=20}p.text(desc,L,y);txt(it.hsn||'-',90,y,8);txt(it.qty,120,y,8);txt(it.rate.toFixed(2),145,y,8);txt(it.gst+'%',165,y,8);txt(it.amount.toFixed(2),R,y,8);y+=Math.max(desc.length*4,8)});
-y+=3;line();if(y>235){p.addPage();y=20}p.setFont('helvetica','normal');[['Subtotal',d.subtotal],['CGST',d.same?d.tax/2:0],['SGST',d.same?d.tax/2:0],['IGST',d.same?0:d.tax]].forEach(([k,v])=>{txt(k,140,y);txt(money(v),R,y);y+=7});p.setFont('helvetica','bold');txt('GRAND TOTAL',140,y,12);txt(money(d.total),R,y,12);y+=9;p.setFont('helvetica','normal');p.setFontSize(8);p.text('Amount in words: '+words(d.total),L,y);y+=12;txt('Bank: '+d.bank+' | A/C: '+d.account+' | IFSC: '+d.ifsc,L,y,8);y+=10;txt('Terms: '+(d.terms||'As mutually agreed'),L,y,8);y+=18;if(y>275){p.addPage();y=245}p.setFont('helvetica','bold');txt(d.signatory||'For BYTENEX',R,y,9);y+=7;p.setFont('helvetica','normal');txt('Authorized Signatory',R,y,8);p.save(d.invoiceNo+'.pdf')}
-$('savePdf').onclick=()=>{let d=getData();if(!d.invoiceNo||!d.customer||!d.companyAddress||!d.items.length||d.items.some(i=>!i.desc||i.qty<=0)){alert('Please complete invoice number, company address, customer and valid item details.');return}let records=JSON.parse(localStorage.getItem('btxInvoices')||'[]');if(records.some(x=>x.invoiceNo===d.invoiceNo)){alert('This invoice number already exists.');return}records.unshift(d);localStorage.setItem('btxInvoices',JSON.stringify(records));localStorage.setItem('btxCounter',String((+localStorage.getItem('btxCounter')||0)+1));pdf(d);alert('Invoice saved in this browser and PDF download started.');};
-$('logout').onclick=()=>{BytenexAuth.logout();location.href='login.html'};
-$('invoiceForm').addEventListener('reset',()=>setTimeout(()=>{ $('items').innerHTML='';addItem();$('invoiceNo').value=nextNo();$('invoiceDate').value=new Date().toISOString().slice(0,10)},0));
-</script></body></html>
+
+<section class="form-card">
+<h2>Invoice Details</h2>
+
+<div class="form-grid">
+
+<div>
+<label>Invoice Number</label>
+<input id="invoiceNo" required>
+</div>
+
+<div>
+<label>Invoice Date</label>
+<input id="invoiceDate" type="date" required>
+</div>
+
+<div>
+<label>Due Date</label>
+<input id="dueDate" type="date">
+</div>
+
+<div>
+<label>Place of Supply / State</label>
+<input id="place" placeholder="Gujarat">
+</div>
+
+</div>
+</section>
+
+
+<section class="form-card">
+<h2>Company Details</h2>
+
+<div class="form-grid">
+
+<div>
+<label>Company Name</label>
+<input id="company" value="PIEBYTE" required>
+</div>
+
+<div>
+<label>Company GSTIN</label>
+<input id="companyGST">
+</div>
+
+<div class="span2">
+<label>Company Address</label>
+<textarea id="companyAddress" required></textarea>
+</div>
+
+<div class="span2">
+<label>Phone / Email</label>
+<input id="companyContact">
+</div>
+
+</div>
+</section>
+
+
+<section class="form-card">
+<h2>Bill To – Customer Details</h2>
+
+<div class="form-grid">
+
+<div>
+<label>Customer / Company Name</label>
+<input id="customer" required>
+</div>
+
+<div>
+<label>Customer GSTIN</label>
+<input id="customerGST" required>
+</div>
+
+<div class="span2">
+<label>Billing Address</label>
+<textarea id="address"></textarea>
+</div>
+
+<div>
+<label>Customer State</label>
+<input id="customerState" placeholder="Gujarat">
+</div>
+
+</div>
+</section>
+
+
+<section class="form-card">
+
+<div class="section-head">
+<h2>Invoice Items</h2>
+<button type="button" class="btn secondary smallbtn" id="addItem">
+＋ Add Item
+</button>
+</div>
+
+<div class="table-scroll">
+
+<table>
+<thead>
+<tr>
+<th>Description</th>
+<th>HSN/SAC</th>
+<th>Qty</th>
+<th>Rate ₹</th>
+<th>GST %</th>
+<th>Amount ₹</th>
+<th></th>
+</tr>
+</thead>
+
+<tbody id="items"></tbody>
+</table>
+
+</div>
+
+<div class="totals">
+
+<div><span>Subtotal</span><b id="subtotal">₹0.00</b></div>
+<div><span>CGST</span><b id="cgst">₹0.00</b></div>
+<div><span>SGST</span><b id="sgst">₹0.00</b></div>
+<div><span>IGST</span><b id="igst">₹0.00</b></div>
+
+<div class="grand">
+<span>Grand Total</span>
+<b id="grand">₹0.00</b>
+</div>
+
+</div>
+
+</section>
+
+
+<section class="form-card">
+<h2>Bank & Additional Details</h2>
+
+<div class="form-grid">
+
+<div>
+<label>Bank Name</label>
+<input id="bank">
+</div>
+
+<div>
+<label>Account Number</label>
+<input id="account">
+</div>
+
+<div>
+<label>IFSC Code</label>
+<input id="ifsc">
+</div>
+
+<div>
+<label>Authorized Signatory</label>
+<input id="signatory" value="For PIEBYTE">
+</div>
+
+<div class="span2">
+<label>Terms & Conditions</label>
+<textarea id="terms"></textarea>
+</div>
+
+</div>
+</section>
+
+
+<div class="actions">
+
+<button class="btn" type="button" id="savePdf">
+Save Invoice & Download PDF
+</button>
+
+<button class="btn secondary" type="reset">
+Clear Form
+</button>
+
+</div>
+
+</form>
+
+<p class="tiny">
+Invoices are securely stored in the Supabase database.
+</p>
+
+</main>
+
+
+<script src="app.js"></script>
+
+<script>
+
+(async function initAdmin() {
+
+    const allowed = await window.BytenexAuth.requireLogin();
+
+    if (!allowed) return;
+
+    const db = await window.BytenexAuth.client();
+
+    const $ = id => document.getElementById(id);
+
+    const money = n => '₹' + Number(n || 0).toLocaleString('en-IN', {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+    });
+
+
+    // Generate invoice number
+
+    function nextNo() {
+        let n = Number(localStorage.getItem('btxCounter') || 0) + 1;
+
+        return 'BTX-' + new Date().getFullYear() + '-' +
+            String(n).padStart(4, '0');
+    }
+
+    $('invoiceNo').value = nextNo();
+
+    $('invoiceDate').value = new Date().toISOString().slice(0, 10);
+
+
+    // Add invoice item
+
+    function addItem() {
+
+        let tr = document.createElement('tr');
+
+        tr.innerHTML = `
+        <td><input class="desc" required placeholder="Description"></td>
+        <td><input class="hsn" placeholder="HSN/SAC"></td>
+        <td><input class="qty" type="number" min="0.01" step="any" value="1"></td>
+        <td><input class="rate" type="number" min="0" step=".01" value="0"></td>
+        <td>
+            <select class="gst">
+                <option value="0">0</option>
+                <option value="5">5</option>
+                <option value="12">12</option>
+                <option value="18" selected>18</option>
+                <option value="28">28</option>
+            </select>
+        </td>
+        <td class="amount">0.00</td>
+        <td><button type="button" class="btn danger smallbtn remove">×</button></td>
+        `;
+
+        $('items').appendChild(tr);
+
+        tr.querySelectorAll('input,select').forEach(x => {
+            x.addEventListener('input', calc);
+        });
+
+        tr.querySelector('.remove').onclick = () => {
+            tr.remove();
+            calc();
+        };
+
+        calc();
+    }
+
+
+    // GST calculation
+
+    function calc() {
+
+        let sub = 0;
+        let tax = 0;
+
+        [...$('items').rows].forEach(r => {
+
+            let qty = Number(r.querySelector('.qty').value) || 0;
+            let rate = Number(r.querySelector('.rate').value) || 0;
+            let gst = Number(r.querySelector('.gst').value) || 0;
+
+            let amount = qty * rate;
+            let gstAmount = amount * gst / 100;
+
+            sub += amount;
+            tax += gstAmount;
+
+            r.querySelector('.amount').textContent = amount.toFixed(2);
+
+        });
+
+        let place = $('place').value.trim().toLowerCase();
+        let state = $('customerState').value.trim().toLowerCase();
+
+        let same = !place || !state || place === state;
+
+        $('subtotal').textContent = money(sub);
+        $('cgst').textContent = money(same ? tax / 2 : 0);
+        $('sgst').textContent = money(same ? tax / 2 : 0);
+        $('igst').textContent = money(same ? 0 : tax);
+        $('grand').textContent = money(sub + tax);
+
+        return {
+            sub,
+            tax,
+            total: sub + tax,
+            same
+        };
+
+    }
+
+
+    $('addItem').onclick = addItem;
+
+    $('place').oninput = calc;
+    $('customerState').oninput = calc;
+
+    addItem();
+
+
+    // Get invoice data
+
+    function getData() {
+
+        let c = calc();
+
+        return {
+
+            invoiceNo: $('invoiceNo').value.trim(),
+            invoiceDate: $('invoiceDate').value,
+            dueDate: $('dueDate').value,
+            place: $('place').value,
+
+            company: $('company').value,
+            companyGST: $('companyGST').value,
+            companyAddress: $('companyAddress').value,
+            companyContact: $('companyContact').value,
+
+            customer: $('customer').value,
+            customerGST: $('customerGST').value,
+            address: $('address').value,
+            customerState: $('customerState').value,
+
+            items: [...$('items').rows].map(r => ({
+                desc: r.querySelector('.desc').value,
+                hsn: r.querySelector('.hsn').value,
+                qty: Number(r.querySelector('.qty').value),
+                rate: Number(r.querySelector('.rate').value),
+                gst: Number(r.querySelector('.gst').value),
+                amount: Number(r.querySelector('.qty').value) *
+                        Number(r.querySelector('.rate').value)
+            })),
+
+            subtotal: c.sub,
+            tax: c.tax,
+            total: c.total,
+            same: c.same,
+
+            bank: $('bank').value,
+            account: $('account').value,
+            ifsc: $('ifsc').value,
+            signatory: $('signatory').value,
+            terms: $('terms').value
+
+        };
+
+    }
+
+
+    // Amount in words
+
+    function words(n) {
+
+        let a = [
+            '', 'One', 'Two', 'Three', 'Four', 'Five',
+            'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+            'Eleven', 'Twelve', 'Thirteen', 'Fourteen',
+            'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen',
+            'Nineteen'
+        ];
+
+        let b = [
+            '', '', 'Twenty', 'Thirty', 'Forty',
+            'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'
+        ];
+
+        function u(x) {
+            return x < 20 ? a[x] :
+                b[Math.floor(x / 10)] + (x % 10 ? ' ' + a[x % 10] : '');
+        }
+
+        function cv(x) {
+
+            if (!x) return 'Zero';
+
+            let s = '';
+
+            for (let [v, l] of [
+                [10000000, 'Crore'],
+                [100000, 'Lakh'],
+                [1000, 'Thousand'],
+                [100, 'Hundred']
+            ]) {
+
+                if (x >= v) {
+                    s += cv(Math.floor(x / v)) + ' ' + l + ' ';
+                    x %= v;
+                }
+
+            }
+
+            return s + (x ? u(x) : '');
+
+        }
+
+        return 'Rupees ' + cv(Math.floor(n)) + ' Only';
+
+    }
+
+
+    // PDF generation
+
+    function pdf(d) {
+
+        if (!window.jspdf) {
+            throw new Error('PDF library not loaded. Check internet connection.');
+        }
+
+        let p = new jspdf.jsPDF();
+
+        let y = 18;
+        let L = 15;
+        let R = 195;
+
+        const txt = (s, x, yy, size = 9) => {
+            p.setFontSize(size);
+            p.text(String(s || '-'), x, yy);
+        };
+
+        const line = () => {
+            p.line(L, y, R, y);
+            y += 8;
+        };
+
+        p.setFont('helvetica', 'bold');
+        p.setTextColor(29, 66, 115);
+
+        txt(d.company.toUpperCase(), L, y, 22);
+
+        p.setTextColor(30);
+        txt('TAX INVOICE', R, y, 12);
+
+        y += 9;
+
+        p.setFont('helvetica', 'normal');
+        p.setTextColor(70);
+        p.setFontSize(8);
+
+        let companyAddr = p.splitTextToSize(d.companyAddress, 105);
+        p.text(companyAddr, L, y);
+
+        txt('GSTIN: ' + (d.companyGST || '-'), R, y, 8);
+
+        y += Math.max(companyAddr.length * 4, 8) + 4;
+
+        txt(d.companyContact, L, y, 8);
+
+        y += 7;
+
+        line();
+
+        p.setFont('helvetica', 'bold');
+        txt('INVOICE DETAILS', L, y, 11);
+
+        y += 8;
+
+        p.setFont('helvetica', 'normal');
+
+        txt('Invoice No: ' + d.invoiceNo, L, y);
+        txt('Date: ' + d.invoiceDate, 110, y);
+
+        y += 7;
+
+        txt('Due Date: ' + (d.dueDate || '-'), L, y);
+        txt('Place of Supply: ' + (d.place || '-'), 110, y);
+
+        y += 8;
+
+        line();
+
+        p.setFont('helvetica', 'bold');
+        txt('BILL TO', L, y);
+
+        y += 7;
+
+        p.setFont('helvetica', 'normal');
+        txt(d.customer, L, y, 10);
+
+        y += 6;
+
+        txt('GSTIN: ' + (d.customerGST || '-'), L, y);
+
+        y += 6;
+
+        let addr = p.splitTextToSize(d.address || '-', 110);
+
+        p.text(addr, L, y);
+
+        y += addr.length * 4 + 5;
+
+        line();
+
+        p.setFont('helvetica', 'bold');
+
+        txt('DESCRIPTION', L, y);
+        txt('HSN/SAC', 90, y);
+        txt('QTY', 120, y);
+        txt('RATE', 145, y);
+        txt('GST', 165, y);
+        txt('AMOUNT', R, y);
+
+        y += 5;
+
+        line();
+
+        p.setFont('helvetica', 'normal');
+
+        d.items.forEach(it => {
+
+            let desc = p.splitTextToSize(it.desc || 'Item', 65);
+
+            if (y + Math.max(desc.length * 4, 8) > 255) {
+                p.addPage();
+                y = 20;
+            }
+
+            p.text(desc, L, y);
+
+            txt(it.hsn || '-', 90, y, 8);
+            txt(it.qty, 120, y, 8);
+            txt(it.rate.toFixed(2), 145, y, 8);
+            txt(it.gst + '%', 165, y, 8);
+            txt(it.amount.toFixed(2), R, y, 8);
+
+            y += Math.max(desc.length * 4, 8);
+
+        });
+
+        y += 3;
+        line();
+
+        if (y > 235) {
+            p.addPage();
+            y = 20;
+        }
+
+        p.setFont('helvetica', 'normal');
+
+        [
+            ['Subtotal', d.subtotal],
+            ['CGST', d.same ? d.tax / 2 : 0],
+            ['SGST', d.same ? d.tax / 2 : 0],
+            ['IGST', d.same ? 0 : d.tax]
+        ].forEach(([k, v]) => {
+
+            txt(k, 140, y);
+            txt(money(v), R, y);
+
+            y += 7;
+
+        });
+
+        p.setFont('helvetica', 'bold');
+
+        txt('GRAND TOTAL', 140, y, 12);
+        txt(money(d.total), R, y, 12);
+
+        y += 9;
+
+        p.setFont('helvetica', 'normal');
+        p.setFontSize(8);
+
+        let amountWords = p.splitTextToSize(
+            'Amount in words: ' + words(d.total),
+            175
+        );
+
+        p.text(amountWords, L, y);
+
+        y += amountWords.length * 5 + 5;
+
+        let bankText = p.splitTextToSize(
+            'Bank: ' + d.bank +
+            ' | A/C: ' + d.account +
+            ' | IFSC: ' + d.ifsc,
+            175
+        );
+
+        p.text(bankText, L, y);
+
+        y += bankText.length * 5 + 5;
+
+        let termsText = p.splitTextToSize(
+            'Terms: ' + (d.terms || 'As mutually agreed'),
+            175
+        );
+
+        p.text(termsText, L, y);
+
+        y += termsText.length * 5 + 10;
+
+        if (y > 275) {
+            p.addPage();
+            y = 245;
+        }
+
+        p.setFont('helvetica', 'bold');
+
+        txt(d.signatory || 'For PIEBYTE', R, y, 9);
+
+        y += 7;
+
+        p.setFont('helvetica', 'normal');
+
+        txt('Authorized Signatory', R, y, 8);
+
+        p.save(d.invoiceNo + '.pdf');
+
+    }
+
+
+    // Save invoice to Supabase
+
+    $('savePdf').onclick = async () => {
+
+        const btn = $('savePdf');
+
+        const d = getData();
+
+        if (
+            !d.invoiceNo ||
+            !d.invoiceDate ||
+            !d.customer ||
+            !d.customerGST ||
+            !d.companyAddress ||
+            !d.items.length ||
+            d.items.some(i =>
+                !i.desc.trim() ||
+                !Number.isFinite(i.qty) ||
+                i.qty <= 0 ||
+                !Number.isFinite(i.rate) ||
+                i.rate < 0
+            )
+        ) {
+
+            alert('Please complete all required invoice details and verify item quantities and rates.');
+
+            return;
+
+        }
+
+        btn.disabled = true;
+        btn.innerText = 'Saving Invoice...';
+
+        try {
+
+            const { data: sessionData, error: sessionError } =
+                await db.auth.getSession();
+
+            if (sessionError || !sessionData.session) {
+                throw new Error('Session expired. Please login again.');
+            }
+
+            const user = sessionData.session.user;
+
+            const { data: admin, error: adminError } = await db
+                .from('admin_users')
+                .select('user_id')
+                .eq('user_id', user.id)
+                .maybeSingle();
+
+            if (adminError || !admin) {
+                throw new Error('Admin authorization failed.');
+            }
+
+            const { error } = await db
+                .from('invoices')
+                .insert({
+
+                    invoice_no: d.invoiceNo,
+                    invoice_date: d.invoiceDate,
+                    due_date: d.dueDate || null,
+
+                    company_name: d.company,
+                    company_gstin: d.companyGST || null,
+                    company_address: d.companyAddress,
+                    company_contact: d.companyContact || null,
+
+                    customer_name: d.customer,
+                    customer_gstin: d.customerGST,
+                    customer_address: d.address || null,
+                    customer_state: d.customerState || null,
+                    place_of_supply: d.place || null,
+
+                    items: d.items,
+
+                    subtotal: d.subtotal,
+                    tax: d.tax,
+                    total: d.total,
+
+                    bank_name: d.bank || null,
+                    account_number: d.account || null,
+                    ifsc: d.ifsc || null,
+                    signatory: d.signatory || null,
+                    terms: d.terms || null,
+
+                    created_by: user.id
+
+                });
+
+            if (error) {
+
+                if (error.code === '23505') {
+                    throw new Error('Invoice number already exists.');
+                }
+
+                throw error;
+
+            }
+
+            // Generate PDF only after database success
+
+            pdf(d);
+
+            // Update local counter after successful save
+
+            let counter = Number(localStorage.getItem('btxCounter') || 0);
+
+            localStorage.setItem('btxCounter', String(counter + 1));
+
+            alert('Invoice saved successfully in Supabase. PDF download started.');
+
+        } catch (error) {
+
+            console.error('Invoice save error:', error);
+
+            alert(error.message || 'Unable to save invoice.');
+
+        } finally {
+
+            btn.disabled = false;
+            btn.innerText = 'Save Invoice & Download PDF';
+
+        }
+
+    };
+
+
+    // Logout
+
+    $('logout').onclick = async () => {
+        await window.BytenexAuth.logout();
+    };
+
+
+    // Reset form
+
+    $('invoiceForm').addEventListener('reset', () => {
+
+        setTimeout(() => {
+
+            $('items').innerHTML = '';
+
+            addItem();
+
+            $('invoiceNo').value = nextNo();
+
+            $('invoiceDate').value =
+                new Date().toISOString().slice(0, 10);
+
+        }, 0);
+
+    });
+
+
+    console.log('Piebyte Invoice Admin initialized successfully.');
+
+})();
+
+</script>
+
+</body>
+</html>
+```
