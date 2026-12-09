@@ -1,22 +1,17 @@
+```html
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-
 <title>Create Invoice | Piebyte</title>
-
 <link rel="stylesheet" href="css/style.css">
-
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js"></script>
-
 </head>
 
 <body>
 
 <header class="topbar">
     <a class="brand" href="index.html">PIEBYTE<span>.</span></a>
-
     <div class="head-actions">
         <a class="toplink" href="customer.html">Customer Portal</a>
         <button class="btn smallbtn" id="logout">Logout</button>
@@ -35,102 +30,77 @@
 
 <section class="form-card">
 <h2>Invoice Details</h2>
-
 <div class="form-grid">
-
 <div>
 <label>Invoice Number</label>
 <input id="invoiceNo" required>
 </div>
-
 <div>
 <label>Invoice Date</label>
 <input id="invoiceDate" type="date" required>
 </div>
-
 <div>
 <label>Due Date</label>
 <input id="dueDate" type="date">
 </div>
-
 <div>
 <label>Place of Supply / State</label>
 <input id="place" placeholder="Gujarat">
 </div>
-
 </div>
 </section>
 
-
 <section class="form-card">
 <h2>Company Details</h2>
-
 <div class="form-grid">
-
 <div>
 <label>Company Name</label>
 <input id="company" value="PIEBYTE" required>
 </div>
-
 <div>
 <label>Company GSTIN</label>
 <input id="companyGST">
 </div>
-
 <div class="span2">
 <label>Company Address</label>
 <textarea id="companyAddress" required></textarea>
 </div>
-
 <div class="span2">
 <label>Phone / Email</label>
 <input id="companyContact">
 </div>
-
 </div>
 </section>
 
-
 <section class="form-card">
 <h2>Bill To – Customer Details</h2>
-
 <div class="form-grid">
-
 <div>
 <label>Customer / Company Name</label>
 <input id="customer" required>
 </div>
-
 <div>
 <label>Customer GSTIN</label>
 <input id="customerGST" required>
 </div>
-
 <div class="span2">
 <label>Billing Address</label>
 <textarea id="address"></textarea>
 </div>
-
 <div>
 <label>Customer State</label>
 <input id="customerState" placeholder="Gujarat">
 </div>
-
 </div>
 </section>
 
-
 <section class="form-card">
-
 <div class="section-head">
 <h2>Invoice Items</h2>
-<button type="button" class="btn secondary smallbtn" id="addItem">
-＋ Add Item
-</button>
+<button type="button" class="btn secondary smallbtn" id="addItem">＋ Add Item</button>
 </div>
 
 <div class="table-scroll">
-
 <table>
 <thead>
 <tr>
@@ -143,89 +113,70 @@
 <th></th>
 </tr>
 </thead>
-
 <tbody id="items"></tbody>
 </table>
-
 </div>
 
 <div class="totals">
-
 <div><span>Subtotal</span><b id="subtotal">₹0.00</b></div>
 <div><span>CGST</span><b id="cgst">₹0.00</b></div>
 <div><span>SGST</span><b id="sgst">₹0.00</b></div>
 <div><span>IGST</span><b id="igst">₹0.00</b></div>
-
 <div class="grand">
 <span>Grand Total</span>
 <b id="grand">₹0.00</b>
 </div>
-
 </div>
-
 </section>
-
 
 <section class="form-card">
 <h2>Bank & Additional Details</h2>
-
 <div class="form-grid">
-
 <div>
 <label>Bank Name</label>
 <input id="bank">
 </div>
-
 <div>
 <label>Account Number</label>
 <input id="account">
 </div>
-
 <div>
 <label>IFSC Code</label>
 <input id="ifsc">
 </div>
-
 <div>
 <label>Authorized Signatory</label>
 <input id="signatory" value="For PIEBYTE">
 </div>
-
 <div class="span2">
 <label>Terms & Conditions</label>
 <textarea id="terms"></textarea>
 </div>
-
 </div>
 </section>
 
-
 <div class="actions">
-
 <button class="btn" type="button" id="savePdf">
 Save Invoice & Download PDF
 </button>
-
-<button class="btn secondary" type="reset">
-Clear Form
-</button>
-
+<button class="btn secondary" type="reset">Clear Form</button>
 </div>
 
 </form>
 
-<p class="tiny">
-Invoices are securely stored in the Supabase database.
-</p>
+<p class="tiny">Invoices are stored securely in Supabase.</p>
 
 </main>
-
 
 <script src="app.js"></script>
 
 <script>
 
 (async function initAdmin() {
+
+    // =====================================
+    // 1. AUTHENTICATION
+    // =====================================
 
     const allowed = await window.BytenexAuth.requireLogin();
 
@@ -241,13 +192,78 @@ Invoices are securely stored in the Supabase database.
     });
 
 
-    // Generate invoice number
+    // =====================================
+    // 2. PDF LIBRARY AUTO LOADER
+    // =====================================
+
+    async function loadPDFLibrary() {
+
+        if (window.jspdf && window.jspdf.jsPDF) {
+            return window.jspdf.jsPDF;
+        }
+
+        const urls = [
+            'https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js',
+            'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js'
+        ];
+
+        for (const url of urls) {
+
+            try {
+
+                await new Promise((resolve, reject) => {
+
+                    const script = document.createElement('script');
+
+                    script.src = url;
+                    script.async = true;
+
+                    script.onload = () => {
+
+                        if (window.jspdf && window.jspdf.jsPDF) {
+                            resolve();
+                        } else {
+                            reject(new Error('jsPDF object not available'));
+                        }
+
+                    };
+
+                    script.onerror = () => {
+                        reject(new Error('Unable to load PDF library'));
+                    };
+
+                    document.head.appendChild(script);
+
+                });
+
+                return window.jspdf.jsPDF;
+
+            } catch (error) {
+
+                console.warn('PDF CDN failed:', url, error);
+
+            }
+
+        }
+
+        throw new Error(
+            'PDF library could not load. Please check your internet connection and try again.'
+        );
+
+    }
+
+
+    // =====================================
+    // 3. INVOICE NUMBER
+    // =====================================
 
     function nextNo() {
+
         let n = Number(localStorage.getItem('btxCounter') || 0) + 1;
 
         return 'BTX-' + new Date().getFullYear() + '-' +
             String(n).padStart(4, '0');
+
     }
 
     $('invoiceNo').value = nextNo();
@@ -255,34 +271,39 @@ Invoices are securely stored in the Supabase database.
     $('invoiceDate').value = new Date().toISOString().slice(0, 10);
 
 
-    // Add invoice item
+    // =====================================
+    // 4. ADD INVOICE ITEM
+    // =====================================
 
     function addItem() {
 
         let tr = document.createElement('tr');
 
         tr.innerHTML = `
-        <td><input class="desc" required placeholder="Description"></td>
-        <td><input class="hsn" placeholder="HSN/SAC"></td>
-        <td><input class="qty" type="number" min="0.01" step="any" value="1"></td>
-        <td><input class="rate" type="number" min="0" step=".01" value="0"></td>
-        <td>
-            <select class="gst">
-                <option value="0">0</option>
-                <option value="5">5</option>
-                <option value="12">12</option>
-                <option value="18" selected>18</option>
-                <option value="28">28</option>
-            </select>
-        </td>
-        <td class="amount">0.00</td>
-        <td><button type="button" class="btn danger smallbtn remove">×</button></td>
+            <td><input class="desc" required placeholder="Description"></td>
+            <td><input class="hsn" placeholder="HSN/SAC"></td>
+            <td><input class="qty" type="number" min="0.01" step="any" value="1"></td>
+            <td><input class="rate" type="number" min="0" step=".01" value="0"></td>
+            <td>
+                <select class="gst">
+                    <option value="0">0</option>
+                    <option value="5">5</option>
+                    <option value="12">12</option>
+                    <option value="18" selected>18</option>
+                    <option value="28">28</option>
+                </select>
+            </td>
+            <td class="amount">0.00</td>
+            <td>
+                <button type="button" class="btn danger smallbtn remove">×</button>
+            </td>
         `;
 
         $('items').appendChild(tr);
 
         tr.querySelectorAll('input,select').forEach(x => {
             x.addEventListener('input', calc);
+            x.addEventListener('change', calc);
         });
 
         tr.querySelector('.remove').onclick = () => {
@@ -291,10 +312,13 @@ Invoices are securely stored in the Supabase database.
         };
 
         calc();
+
     }
 
 
-    // GST calculation
+    // =====================================
+    // 5. GST CALCULATION
+    // =====================================
 
     function calc() {
 
@@ -337,16 +361,16 @@ Invoices are securely stored in the Supabase database.
 
     }
 
-
     $('addItem').onclick = addItem;
-
     $('place').oninput = calc;
     $('customerState').oninput = calc;
 
     addItem();
 
 
-    // Get invoice data
+    // =====================================
+    // 6. GET INVOICE DATA
+    // =====================================
 
     function getData() {
 
@@ -370,13 +394,16 @@ Invoices are securely stored in the Supabase database.
             customerState: $('customerState').value,
 
             items: [...$('items').rows].map(r => ({
-                desc: r.querySelector('.desc').value,
+
+                desc: r.querySelector('.desc').value.trim(),
                 hsn: r.querySelector('.hsn').value,
                 qty: Number(r.querySelector('.qty').value),
                 rate: Number(r.querySelector('.rate').value),
                 gst: Number(r.querySelector('.gst').value),
-                amount: Number(r.querySelector('.qty').value) *
-                        Number(r.querySelector('.rate').value)
+                amount:
+                    Number(r.querySelector('.qty').value) *
+                    Number(r.querySelector('.rate').value)
+
             })),
 
             subtotal: c.sub,
@@ -395,7 +422,9 @@ Invoices are securely stored in the Supabase database.
     }
 
 
-    // Amount in words
+    // =====================================
+    // 7. AMOUNT IN WORDS
+    // =====================================
 
     function words(n) {
 
@@ -413,8 +442,12 @@ Invoices are securely stored in the Supabase database.
         ];
 
         function u(x) {
-            return x < 20 ? a[x] :
-                b[Math.floor(x / 10)] + (x % 10 ? ' ' + a[x % 10] : '');
+
+            return x < 20
+                ? a[x]
+                : b[Math.floor(x / 10)] +
+                    (x % 10 ? ' ' + a[x % 10] : '');
+
         }
 
         function cv(x) {
@@ -431,8 +464,10 @@ Invoices are securely stored in the Supabase database.
             ]) {
 
                 if (x >= v) {
+
                     s += cv(Math.floor(x / v)) + ' ' + l + ' ';
                     x %= v;
+
                 }
 
             }
@@ -446,29 +481,34 @@ Invoices are securely stored in the Supabase database.
     }
 
 
-    // PDF generation
+    // =====================================
+    // 8. PDF GENERATION
+    // =====================================
 
-    function pdf(d) {
+    function pdf(d, jsPDFClass) {
 
-        if (!window.jspdf) {
-            throw new Error('PDF library not loaded. Check internet connection.');
-        }
-
-        let p = new jspdf.jsPDF();
+        let p = new jsPDFClass();
 
         let y = 18;
         let L = 15;
         let R = 195;
 
         const txt = (s, x, yy, size = 9) => {
+
             p.setFontSize(size);
             p.text(String(s || '-'), x, yy);
+
         };
 
         const line = () => {
+
             p.line(L, y, R, y);
             y += 8;
+
         };
+
+
+        // Company Header
 
         p.setFont('helvetica', 'bold');
         p.setTextColor(29, 66, 115);
@@ -485,6 +525,7 @@ Invoices are securely stored in the Supabase database.
         p.setFontSize(8);
 
         let companyAddr = p.splitTextToSize(d.companyAddress, 105);
+
         p.text(companyAddr, L, y);
 
         txt('GSTIN: ' + (d.companyGST || '-'), R, y, 8);
@@ -497,7 +538,11 @@ Invoices are securely stored in the Supabase database.
 
         line();
 
+
+        // Invoice Details
+
         p.setFont('helvetica', 'bold');
+
         txt('INVOICE DETAILS', L, y, 11);
 
         y += 8;
@@ -516,12 +561,17 @@ Invoices are securely stored in the Supabase database.
 
         line();
 
+
+        // Customer Details
+
         p.setFont('helvetica', 'bold');
+
         txt('BILL TO', L, y);
 
         y += 7;
 
         p.setFont('helvetica', 'normal');
+
         txt(d.customer, L, y, 10);
 
         y += 6;
@@ -538,6 +588,9 @@ Invoices are securely stored in the Supabase database.
 
         line();
 
+
+        // Items Header
+
         p.setFont('helvetica', 'bold');
 
         txt('DESCRIPTION', L, y);
@@ -553,13 +606,20 @@ Invoices are securely stored in the Supabase database.
 
         p.setFont('helvetica', 'normal');
 
+
+        // Items
+
         d.items.forEach(it => {
 
             let desc = p.splitTextToSize(it.desc || 'Item', 65);
 
-            if (y + Math.max(desc.length * 4, 8) > 255) {
+            let rowHeight = Math.max(desc.length * 4, 8);
+
+            if (y + rowHeight > 255) {
+
                 p.addPage();
                 y = 20;
+
             }
 
             p.text(desc, L, y);
@@ -570,16 +630,21 @@ Invoices are securely stored in the Supabase database.
             txt(it.gst + '%', 165, y, 8);
             txt(it.amount.toFixed(2), R, y, 8);
 
-            y += Math.max(desc.length * 4, 8);
+            y += rowHeight;
 
         });
+
+
+        // Totals
 
         y += 3;
         line();
 
         if (y > 235) {
+
             p.addPage();
             y = 20;
+
         }
 
         p.setFont('helvetica', 'normal');
@@ -589,6 +654,7 @@ Invoices are securely stored in the Supabase database.
             ['CGST', d.same ? d.tax / 2 : 0],
             ['SGST', d.same ? d.tax / 2 : 0],
             ['IGST', d.same ? 0 : d.tax]
+
         ].forEach(([k, v]) => {
 
             txt(k, 140, y);
@@ -608,6 +674,9 @@ Invoices are securely stored in the Supabase database.
         p.setFont('helvetica', 'normal');
         p.setFontSize(8);
 
+
+        // Amount in words
+
         let amountWords = p.splitTextToSize(
             'Amount in words: ' + words(d.total),
             175
@@ -616,6 +685,9 @@ Invoices are securely stored in the Supabase database.
         p.text(amountWords, L, y);
 
         y += amountWords.length * 5 + 5;
+
+
+        // Bank Details
 
         let bankText = p.splitTextToSize(
             'Bank: ' + d.bank +
@@ -628,6 +700,9 @@ Invoices are securely stored in the Supabase database.
 
         y += bankText.length * 5 + 5;
 
+
+        // Terms
+
         let termsText = p.splitTextToSize(
             'Terms: ' + (d.terms || 'As mutually agreed'),
             175
@@ -638,8 +713,10 @@ Invoices are securely stored in the Supabase database.
         y += termsText.length * 5 + 10;
 
         if (y > 275) {
+
             p.addPage();
             y = 245;
+
         }
 
         p.setFont('helvetica', 'bold');
@@ -652,12 +729,17 @@ Invoices are securely stored in the Supabase database.
 
         txt('Authorized Signatory', R, y, 8);
 
+
+        // Download
+
         p.save(d.invoiceNo + '.pdf');
 
     }
 
 
-    // Save invoice to Supabase
+    // =====================================
+    // 9. SAVE INVOICE TO SUPABASE
+    // =====================================
 
     $('savePdf').onclick = async () => {
 
@@ -668,38 +750,55 @@ Invoices are securely stored in the Supabase database.
         if (
             !d.invoiceNo ||
             !d.invoiceDate ||
+            !d.company ||
             !d.customer ||
             !d.customerGST ||
             !d.companyAddress ||
             !d.items.length ||
             d.items.some(i =>
-                !i.desc.trim() ||
+                !i.desc ||
                 !Number.isFinite(i.qty) ||
                 i.qty <= 0 ||
                 !Number.isFinite(i.rate) ||
-                i.rate < 0
+                i.rate < 0 ||
+                !Number.isFinite(i.gst)
             )
         ) {
 
-            alert('Please complete all required invoice details and verify item quantities and rates.');
+            alert('Please complete all required details and verify item quantities and rates.');
 
             return;
 
         }
 
         btn.disabled = true;
-        btn.innerText = 'Saving Invoice...';
+        btn.innerText = 'Loading PDF Library...';
 
         try {
+
+            // Load PDF library BEFORE database insert.
+            // This prevents saving an invoice without being able to generate its PDF.
+
+            const jsPDFClass = await loadPDFLibrary();
+
+            btn.innerText = 'Verifying Admin...';
+
+
+            // Verify active session
 
             const { data: sessionData, error: sessionError } =
                 await db.auth.getSession();
 
             if (sessionError || !sessionData.session) {
+
                 throw new Error('Session expired. Please login again.');
+
             }
 
             const user = sessionData.session.user;
+
+
+            // Verify admin permission
 
             const { data: admin, error: adminError } = await db
                 .from('admin_users')
@@ -708,8 +807,15 @@ Invoices are securely stored in the Supabase database.
                 .maybeSingle();
 
             if (adminError || !admin) {
+
                 throw new Error('Admin authorization failed.');
+
             }
+
+
+            // Save to existing invoices table
+
+            btn.innerText = 'Saving Invoice...';
 
             const { error } = await db
                 .from('invoices')
@@ -749,30 +855,35 @@ Invoices are securely stored in the Supabase database.
             if (error) {
 
                 if (error.code === '23505') {
-                    throw new Error('Invoice number already exists.');
+
+                    throw new Error('This invoice number already exists.');
+
                 }
 
                 throw error;
 
             }
 
-            // Generate PDF only after database success
 
-            pdf(d);
+            // PDF download after successful database save
 
-            // Update local counter after successful save
+            pdf(d, jsPDFClass);
+
+
+            // Update local counter
 
             let counter = Number(localStorage.getItem('btxCounter') || 0);
 
             localStorage.setItem('btxCounter', String(counter + 1));
 
+
             alert('Invoice saved successfully in Supabase. PDF download started.');
 
         } catch (error) {
 
-            console.error('Invoice save error:', error);
+            console.error('Invoice error:', error);
 
-            alert(error.message || 'Unable to save invoice.');
+            alert(error.message || 'Invoice processing failed.');
 
         } finally {
 
@@ -784,14 +895,20 @@ Invoices are securely stored in the Supabase database.
     };
 
 
-    // Logout
+    // =====================================
+    // 10. LOGOUT
+    // =====================================
 
     $('logout').onclick = async () => {
+
         await window.BytenexAuth.logout();
+
     };
 
 
-    // Reset form
+    // =====================================
+    // 11. RESET FORM
+    // =====================================
 
     $('invoiceForm').addEventListener('reset', () => {
 
@@ -811,7 +928,7 @@ Invoices are securely stored in the Supabase database.
     });
 
 
-    console.log('Piebyte Invoice Admin initialized successfully.');
+    console.log('Piebyte Admin initialized successfully.');
 
 })();
 
