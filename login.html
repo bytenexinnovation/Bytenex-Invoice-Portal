@@ -1,15 +1,159 @@
 <!DOCTYPE html>
-<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Admin Login | Bytenex</title><link rel="stylesheet" href="css/style.css"></head>
-<body><header class="topbar"><a class="brand" href="index.html">BYTENEX<span>.</span></a><a class="toplink" href="index.html">← Home</a></header>
-<main class="login-wrap"><section class="login-card"><div class="lock">♙</div><p class="eyebrow">RESTRICTED ACCESS</p><h1>Admin Login</h1><p class="muted">Sign in to access invoice creation.</p>
-<form id="loginForm"><label>Admin Email</label><input id="email" type="email" autocomplete="username" placeholder="Enter admin email" required>
-<label>Password</label><input id="password" type="password" autocomplete="current-password" placeholder="Enter password" required>
-<p id="error" class="error" aria-live="polite"></p><button class="btn full" type="submit">Login to Dashboard →</button></form>
-<p class="tiny">GitHub-only demo login. This is not secure authentication; see README before using with confidential invoices.</p></section></main>
-<script src="app.js"></script><script>
-document.getElementById('loginForm').addEventListener('submit',function(e){
- e.preventDefault(); const ok=window.BytenexAuth.login(document.getElementById('email').value.trim(),document.getElementById('password').value);
- if(ok){location.href='admin.html';} else {document.getElementById('error').textContent='Invalid email or password.';}
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>Admin Login | Piebyte</title>
+
+    <link rel="stylesheet" href="css/style.css">
+</head>
+
+<body>
+
+<header class="topbar">
+    <a class="brand" href="index.html">PIEBYTE<span>.</span></a>
+    <a class="toplink" href="index.html">← Home</a>
+</header>
+
+<main class="login-wrap">
+
+    <section class="login-card">
+
+        <div class="lock">♙</div>
+
+        <p class="eyebrow">RESTRICTED ACCESS</p>
+
+        <h1>Admin Login</h1>
+
+        <p class="muted">
+            Sign in to access Piebyte Invoice Management Portal.
+        </p>
+
+        <form id="loginForm">
+
+            <label for="email">Admin Email</label>
+
+            <input
+                id="email"
+                type="email"
+                autocomplete="username"
+                placeholder="Enter admin email"
+                required
+            >
+
+            <label for="password">Password</label>
+
+            <div style="position:relative;">
+                <input
+                    id="password"
+                    type="password"
+                    autocomplete="current-password"
+                    placeholder="Enter password"
+                    required
+                    style="width:100%;"
+                >
+
+                <button
+                    type="button"
+                    id="togglePassword"
+                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;"
+                >
+                    Show
+                </button>
+            </div>
+
+            <p
+                id="error"
+                class="error"
+                aria-live="polite"
+            ></p>
+
+            <button
+                class="btn full"
+                id="loginBtn"
+                type="submit"
+            >
+                Login to Dashboard →
+            </button>
+
+        </form>
+
+        <p class="tiny">
+            Secure Admin Authentication powered by Supabase.
+        </p>
+
+    </section>
+
+</main>
+
+<script src="app.js"></script>
+
+<script>
+
+const loginForm = document.getElementById("loginForm");
+const loginBtn = document.getElementById("loginBtn");
+const errorBox = document.getElementById("error");
+const passwordInput = document.getElementById("password");
+
+// Show / Hide Password
+document.getElementById("togglePassword").addEventListener("click", function() {
+
+    if (passwordInput.type === "password") {
+        passwordInput.type = "text";
+        this.innerText = "Hide";
+    } else {
+        passwordInput.type = "password";
+        this.innerText = "Show";
+    }
+
 });
-</script></body></html>
+
+// Supabase Login
+loginForm.addEventListener("submit", async function(e) {
+
+    e.preventDefault();
+
+    errorBox.textContent = "";
+
+    loginBtn.disabled = true;
+    loginBtn.innerText = "Authenticating...";
+
+    try {
+
+        const email = document.getElementById("email").value.trim();
+        const password = passwordInput.value;
+
+        const result = await window.BytenexAuth.login(email, password);
+
+        if (result.success) {
+
+            loginBtn.innerText = "Login Successful...";
+
+            window.location.replace("admin.html");
+
+        } else {
+
+            errorBox.textContent = result.message || "Invalid login credentials.";
+
+            loginBtn.disabled = false;
+            loginBtn.innerText = "Login to Dashboard →";
+
+        }
+
+    } catch (error) {
+
+        errorBox.textContent = "Unable to connect. Please try again.";
+
+        loginBtn.disabled = false;
+        loginBtn.innerText = "Login to Dashboard →";
+
+    }
+
+});
+
+</script>
+
+</body>
+</html>
+```
