@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Customer Portal | Bytenex</title><link rel="stylesheet" href="css/style.css"></head>
+<body><header class="topbar"><a class="brand" href="index.html">BYTENEX<span>.</span></a><a class="toplink" href="index.html">← Home</a></header>
+<main class="wrap narrow"><div class="page-heading"><p class="eyebrow">CUSTOMER WORKSPACE</p><h1>Invoice Lookup</h1><p class="muted">Search invoices saved in this browser by invoice number or customer name.</p></div>
+<section class="form-card"><label>Search Invoice / Customer</label><input id="q" placeholder="Enter invoice number or customer name"><div class="table-scroll"><table><thead><tr><th>Invoice No.</th><th>Customer</th><th>Date</th><th>Total</th><th>Action</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty" class="muted tiny"></p></section>
+<p class="tiny">This is a local demo lookup. It does not provide secure customer-specific access or retrieve records from other devices.</p></main>
+<script src="app.js"></script><script>
+function render(){let q=document.getElementById('q').value.toLowerCase(),all=JSON.parse(localStorage.getItem('btxInvoices')||'[]'),filtered=all.filter(x=>(x.invoiceNo+' '+x.customer).toLowerCase().includes(q));document.getElementById('rows').innerHTML=filtered.map(x=>`<tr><td>${escapeHtml(x.invoiceNo)}</td><td>${escapeHtml(x.customer)}</td><td>${escapeHtml(x.invoiceDate)}</td><td>₹${Number(x.total).toLocaleString('en-IN',{minimumFractionDigits:2})}</td><td><button class="btn secondary smallbtn" onclick="downloadAgain('${encodeURIComponent(x.invoiceNo)}')">PDF details</button></td></tr>`).join('');document.getElementById('empty').textContent=filtered.length?'':'No matching invoices found in this browser.'}
+function escapeHtml(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function downloadAgain(encoded){let n=decodeURIComponent(encoded),x=JSON.parse(localStorage.getItem('btxInvoices')||'[]').find(v=>v.invoiceNo===n);if(x)alert('Invoice record found. To regenerate its PDF, open Admin and re-enter the invoice details.')}
+document.getElementById('q').addEventListener('input',render);render();
+</script></body></html>
