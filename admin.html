@@ -882,9 +882,13 @@ function pdf(d, jsPDFClass) {
         };
     }
 
+    function clearPartyFields() {
+        partyFieldIds.forEach(id => { const field = $(id); if (field) field.value = ''; });
+    }
+
     function resetPartyEditor() {
         editingPartyId = null;
-        $('partyForm').reset();
+        clearPartyFields();
         $('partyEditorTitle').innerText = 'Add New Party';
         $('savePartyBtn').innerText = 'Save Party';
         $('partyEditor').hidden = true;
@@ -892,7 +896,7 @@ function pdf(d, jsPDFClass) {
 
     function openPartyEditor(row = null) {
         editingPartyId = row ? row.id : null;
-        $('partyForm').reset();
+        clearPartyFields();
         if (row) {
             const map = {pmName:'party_name',pmGstin:'gstin',pmBillingAddress:'billing_address',pmState:'state',pmPincode:'pincode',pmContact:'contact_person',pmMobile:'mobile',pmEmail:'email',pmShipName:'shipping_name',pmShipGstin:'shipping_gstin',pmShipAddress:'shipping_address',pmShipState:'shipping_state',pmNotes:'notes'};
             Object.entries(map).forEach(([id,key]) => $(id).value = row[key] || '');
