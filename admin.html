@@ -32,7 +32,7 @@
 <div class="form-grid">
 <div>
 <label>Invoice Number</label>
-<input id="invoiceNo" required>
+<input id="invoiceNo" required readonly aria-readonly="true">
 </div>
 <div>
 <label>Invoice Date</label>
@@ -45,6 +45,50 @@
 <div>
 <label>Place of Supply / State</label>
 <input id="place" placeholder="Gujarat">
+</div>
+<div>
+<label>Purchase Order (PO) Number</label>
+<input id="poNo" placeholder="Customer PO number">
+</div>
+<div>
+<label>Purchase Order Date</label>
+<input id="poDate" type="date">
+</div>
+<div>
+<label>Contract / Work Order No.</label>
+<input id="workOrderNo" placeholder="Contract / WO number">
+</div>
+<div>
+<label>Sales Order No.</label>
+<input id="salesOrderNo" placeholder="Sales order number">
+</div>
+<div>
+<label>Delivery Challan No.</label>
+<input id="deliveryChallanNo" placeholder="Delivery challan number">
+</div>
+<div>
+<label>Payment Terms</label>
+<input id="paymentTerms" placeholder="e.g. 30 days from invoice date">
+</div>
+<div>
+<label>Currency</label>
+<select id="currency"><option value="INR">INR – Indian Rupee</option></select>
+</div>
+<div>
+<label>Incoterms / Delivery Terms</label>
+<input id="deliveryTerms" placeholder="Optional">
+</div>
+<div>
+<label>IRN (if e-invoice generated)</label>
+<input id="irn" placeholder="Enter actual IRN only">
+</div>
+<div>
+<label>Acknowledgement No.</label>
+<input id="ackNo" placeholder="Actual acknowledgement number">
+</div>
+<div>
+<label>Acknowledgement Date</label>
+<input id="ackDate" type="date">
 </div>
 </div>
 </section>
@@ -94,6 +138,16 @@
 </section>
 
 <section class="form-card">
+<h2>Ship To – Delivery Details</h2>
+<div class="form-grid">
+<div><label>Ship To Name</label><input id="shipName" placeholder="Leave blank to use Bill To name"></div>
+<div><label>Ship To GSTIN</label><input id="shipGST" placeholder="Optional"></div>
+<div class="span2"><label>Shipping / Delivery Address</label><textarea id="shipAddress" placeholder="Leave blank to use billing address"></textarea></div>
+<div><label>Shipping State</label><input id="shipState" placeholder="Leave blank to use customer state"></div>
+</div>
+</section>
+
+<section class="form-card">
 <div class="section-head">
 <h2>Invoice Items</h2>
 <button type="button" class="btn secondary smallbtn" id="addItem">＋ Add Item</button>
@@ -106,6 +160,7 @@
 <th>Description</th>
 <th>HSN/SAC</th>
 <th>Qty</th>
+<th>UOM</th>
 <th>Rate ₹</th>
 <th>GST %</th>
 <th>Amount ₹</th>
@@ -289,18 +344,42 @@ Save Invoice & Download PDF
     // 3. INVOICE NUMBER
     // =====================================
 
-    function nextNo() {
+    const INVOICE_PREFIX = 'BI';
+    const INVOICE_COUNTER_PREFIX = 'bytenexInvoiceCounter_' + INVOICE_PREFIX + '_';
 
-        let n = Number(localStorage.getItem('btxCounter') || 0) + 1;
-
-        return 'BTX-' + new Date().getFullYear() + '-' +
-            String(n).padStart(4, '0');
-
+    // Indian financial year: 1 April to 31 March.
+    function financialYear(dateValue) {
+        const d = dateValue ? new Date(dateValue + 'T00:00:00') : new Date();
+        const startYear = d.getMonth() >= 3 ? d.getFullYear() : d.getFullYear() - 1;
+        const endYear = startYear + 1;
+        return String(startYear).slice(-2) + '-' + String(endYear).slice(-2);
     }
 
-    $('invoiceNo').value = nextNo();
+    function counterKey(dateValue) {
+        return INVOICE_COUNTER_PREFIX + financialYear(dateValue);
+    }
+
+    function nextNo(dateValue) {
+        const n = Number(localStorage.getItem(counterKey(dateValue)) || 0) + 1;
+        return INVOICE_PREFIX + '/' + financialYear(dateValue) + '/' + String(n).padStart(4, '0');
+    }
+
+    function recordInvoiceNumber(invoiceNo) {
+        const match = String(invoiceNo || '').match(/^BI\/(\d{2}-\d{2})\/(\d{4,})$/i);
+        if (!match) return;
+        const key = INVOICE_COUNTER_PREFIX + match[1];
+        const saved = Number(localStorage.getItem(key) || 0);
+        const used = Number(match[2]);
+        if (used > saved) localStorage.setItem(key, String(used));
+    }
 
     $('invoiceDate').value = new Date().toISOString().slice(0, 10);
+    $('invoiceNo').value = 'Assigned by server when saved';
+
+    // Keep the generated series aligned with the selected invoice date/FY.
+    $('invoiceDate').addEventListener('change', () => {
+        $('invoiceNo').value = 'Assigned by server when saved';
+    });
 
 
     // =====================================
@@ -315,6 +394,7 @@ Save Invoice & Download PDF
             <td><input class="desc" required placeholder="Description"></td>
             <td><input class="hsn" placeholder="HSN/SAC"></td>
             <td><input class="qty" type="number" min="0.01" step="any" value="1"></td>
+            <td><select class="uom"><option>NOS</option><option>EA</option><option>SET</option><option>LOT</option><option>MTR</option><option>KG</option><option>LTR</option><option>BOX</option><option>HOUR</option><option>DAY</option><option>MONTH</option><option>JOB</option></select></td>
             <td><input class="rate" type="number" min="0" step=".01" value="0"></td>
             <td>
                 <select class="gst">
@@ -414,6 +494,21 @@ Save Invoice & Download PDF
             invoiceDate: $('invoiceDate').value,
             dueDate: $('dueDate').value,
             place: $('place').value,
+            poNo: $('poNo').value.trim(),
+            poDate: $('poDate').value,
+            workOrderNo: $('workOrderNo').value.trim(),
+            salesOrderNo: $('salesOrderNo').value.trim(),
+            deliveryChallanNo: $('deliveryChallanNo').value.trim(),
+            paymentTerms: $('paymentTerms').value.trim(),
+            currency: $('currency').value,
+            deliveryTerms: $('deliveryTerms').value.trim(),
+            irn: $('irn').value.trim(),
+            ackNo: $('ackNo').value.trim(),
+            ackDate: $('ackDate').value,
+            shipName: $('shipName').value.trim(),
+            shipGST: $('shipGST').value.trim(),
+            shipAddress: $('shipAddress').value.trim(),
+            shipState: $('shipState').value.trim(),
 
             company: $('company').value,
             companyGST: $('companyGST').value,
@@ -429,6 +524,7 @@ Save Invoice & Download PDF
 
                 desc: r.querySelector('.desc').value.trim(),
                 hsn: r.querySelector('.hsn').value,
+                uom: r.querySelector('.uom').value,
                 qty: Number(r.querySelector('.qty').value),
                 rate: Number(r.querySelector('.rate').value),
                 gst: Number(r.querySelector('.gst').value),
@@ -520,137 +616,103 @@ Save Invoice & Download PDF
     // =====================================
 
 function pdf(d, jsPDFClass) {
-    const p = new jsPDFClass({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-    const W = p.internal.pageSize.getWidth();
-    const H = p.internal.pageSize.getHeight();
-    const M = 14, R = W - M, CW = W - 2 * M;
-    const C = { navy: [20, 45, 78], blue: [38, 91, 145], pale: [239, 245, 251],
-                ink: [38, 48, 60], muted: [103, 115, 128], line: [220, 227, 234], white: [255,255,255] };
-    let y = 16;
-    const moneyPDF = n => 'INR ' + Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    const txt = (v, x, yy, size=8, bold=false, color=C.ink, align='left') => {
-        p.setFont('helvetica', bold ? 'bold' : 'normal'); p.setFontSize(size); p.setTextColor(...color);
-        p.text(String(v ?? '-'), x, yy, { align });
+    const p = new jsPDFClass({orientation:'portrait', unit:'mm', format:'a4'});
+    const W=p.internal.pageSize.getWidth(), H=p.internal.pageSize.getHeight();
+    const L=13, R=W-13, CW=R-L;
+    const C={navy:[24,53,85], blue:[43,91,139], pale:[239,244,249], line:[190,199,208], ink:[35,42,50], muted:[90,99,108], white:[255,255,255]};
+    const money=n=>'INR '+Number(n||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});
+    let y=14;
+    const txt=(v,x,yy,size=7,bold=false,color=C.ink,align='left')=>{p.setFont('helvetica',bold?'bold':'normal');p.setFontSize(size);p.setTextColor(...color);p.text(String(v??'-'),x,yy,{align});};
+    const rule=(yy)=>{p.setDrawColor(...C.line);p.setLineWidth(.25);p.line(L,yy,R,yy);};
+    const label=(v,x,yy)=>txt(String(v).toUpperCase(),x,yy,7,true,C.blue);
+    const wrapped=(v,x,yy,width,size=7,color=C.ink)=>{p.setFont('helvetica','normal');p.setFontSize(size);p.setTextColor(...color);const lines=p.splitTextToSize(String(v||'-'),width);p.text(lines,x,yy);return lines.length;};
+    const footer=(page)=>{rule(H-13);txt('BYTENEX INNOVATION  |  AUTOMATION • INSTRUMENTATION • ELV',L,H-8,6.5,false,C.muted);txt('Page '+page,R,H-8,6.5,false,C.muted,'right');};
+    const header=(page2=false)=>{
+      p.setFillColor(...C.navy);p.rect(0,0,W,31,'F');
+      txt(String(d.company||'BYTENEX INNOVATION').toUpperCase(),L,13,16,true,C.white);
+      txt('SALES & SERVICE PROVIDER OF AUTOMATION, SAFETY & SECURITY SOLUTIONS',L,20,6.2,false,[220,229,238]);
+      txt('TAX INVOICE',R,12,11,true,C.white,'right');
+      txt('ORIGINAL FOR RECIPIENT',R,19,6,false,[220,229,238],'right');
+      txt('Invoice No.: '+(d.invoiceNo||'-'),R,25,6.5,true,C.white,'right');
     };
-    const line = (yy, color=C.line) => { p.setDrawColor(...color); p.setLineWidth(0.25); p.line(M, yy, R, yy); };
-    const box = (x, yy, w, h, fill, stroke=fill, radius=2) => {
-        p.setFillColor(...fill); p.setDrawColor(...stroke); p.roundedRect(x, yy, w, h, radius, radius, 'FD');
+    const drawPair=(title1,lines1,x1,title2,lines2,x2,yy,w)=>{
+      label(title1,x1,yy); let a=wrapped(lines1,x1,yy+5,w,6.6);
+      label(title2,x2,yy); let b=wrapped(lines2,x2,yy+5,w,6.6);
+      return Math.max(a,b)*3.3+8;
     };
-    const sectionLabel = (label, x, yy) => txt(label.toUpperCase(), x, yy, 8, true, C.blue);
-    const pageFooter = () => {
-        p.setDrawColor(...C.line); p.line(M, H-13, R, H-13);
-        txt('BYTENEX INNOVATION  |  Sales & Service • Automation • Instrumentation', M, H-8, 7, false, C.muted);
-        txt('Page ' + p.internal.getNumberOfPages(), R, H-8, 7, false, C.muted, 'right');
-    };
-    const addPage = (repeat=false) => {
-        pageFooter(); p.addPage(); y = 17;
-        if (repeat) drawTableHeader();
-    };
-    const ensure = (h, repeat=false) => { if (y + h > H - 20) addPage(repeat); };
+    const companyAddr=String(d.companyAddress||'').replace(/\\n/g,'\n');
+    const remit=[
+      'BANK: '+(d.bank||'-'), 'BRANCH: '+(d.bankBranch||'-'),
+      'ACCOUNT NAME: '+(d.accountHolder||'-'), 'ACCOUNT NO.: '+(d.account||'-'), 'IFSC: '+(d.ifsc||'-')
+    ].join('\n');
+    const customer=[d.customer||'-',d.address||'-','State: '+(d.customerState||'-'),'GSTIN: '+(d.customerGST||'-')].join('\n');
+    const ship=[d.shipName||d.customer||'-',d.shipAddress||d.address||'-','State: '+(d.shipState||d.customerState||'-'),'GSTIN: '+(d.shipGST||d.customerGST||'-')].join('\n');
 
-    // Branded header band
-    p.setFillColor(...C.navy); p.rect(0, 0, W, 43, 'F');
-    txt(String(d.company || 'BYTENEX INNOVATION').toUpperCase(), M, 17, 19, true, C.white);
-    txt('SALES & SERVICE  |  AUTOMATION • INSTRUMENTATION • ELV', M, 24, 7, false, [207,220,235]);
-    txt('TAX INVOICE', R, 16, 13, true, C.white, 'right');
-    txt('ORIGINAL FOR RECIPIENT', R, 23, 6.5, false, [207,220,235], 'right');
-    y = 50;
-    const addrLines = p.splitTextToSize(String(d.companyAddress || ''), 112);
-    p.setFont('helvetica','normal'); p.setFontSize(7.5); p.setTextColor(...C.muted); p.text(addrLines, M, y);
-    txt('GSTIN', R-45, y, 7, true, C.muted); txt(d.companyGST || '-', R, y+5, 9, true, C.navy, 'right');
-    y += Math.max(addrLines.length * 3.7, 10);
-    const contactLines = p.splitTextToSize(String(d.companyContact || ''), CW);
-    p.setFont('helvetica','normal'); p.setFontSize(7); p.setTextColor(...C.muted); p.text(contactLines, M, y);
-    y += contactLines.length * 3.5 + 6;
-
-    // Invoice metadata and customer panels
-    const gap = 4, half = (CW-gap)/2, panelY = y;
-    box(M, panelY, half, 29, C.pale, C.pale);
-    box(M+half+gap, panelY, half, 29, [248,250,252], C.line);
-    sectionLabel('Invoice details', M+5, panelY+7);
-    txt('Invoice No.', M+5, panelY+14, 7, false, C.muted); txt(d.invoiceNo || '-', M+30, panelY+14, 8, true, C.ink);
-    txt('Invoice Date', M+5, panelY+21, 7, false, C.muted); txt(d.invoiceDate || '-', M+30, panelY+21, 8, true, C.ink);
-    txt('Due Date', M+half/2+3, panelY+14, 7, false, C.muted); txt(d.dueDate || '-', M+half/2+23, panelY+14, 8, true, C.ink);
-    txt('Place of Supply', M+half/2+3, panelY+21, 7, false, C.muted); txt(d.place || '-', M+half/2+23, panelY+21, 8, true, C.ink);
-    sectionLabel('Bill to', M+half+gap+5, panelY+7);
-    const custX = M+half+gap+5;
-    txt(d.customer || '-', custX, panelY+14, 9, true, C.ink);
-    txt('GSTIN: ' + (d.customerGST || '-'), custX, panelY+20, 7, false, C.muted);
-    const custAddr = p.splitTextToSize(String(d.address || '-'), half-10);
-    p.setFont('helvetica','normal'); p.setFontSize(6.5); p.setTextColor(...C.muted); p.text(custAddr.slice(0,2), custX, panelY+25);
-    y = panelY + 37;
-
-    // Items table
-    const col = { desc:M+3, hsn:M+93, qty:M+119, rate:M+143, gst:M+164, amount:R-3 };
-    function drawTableHeader() {
-        box(M, y-5, CW, 10, C.navy, C.navy, 1.5);
-        txt('DESCRIPTION', col.desc, y+1, 7, true, C.white);
-        txt('HSN/SAC', col.hsn, y+1, 7, true, C.white);
-        txt('QTY', col.qty, y+1, 7, true, C.white, 'right');
-        txt('RATE', col.rate, y+1, 7, true, C.white, 'right');
-        txt('GST', col.gst, y+1, 7, true, C.white, 'right');
-        txt('AMOUNT', col.amount, y+1, 7, true, C.white, 'right');
-        y += 11;
-    }
-    drawTableHeader();
-    (d.items || []).forEach((item, idx) => {
-        const descLines = p.splitTextToSize(String(item.desc || 'Item'), 76);
-        const rh = Math.max(9, descLines.length * 3.8 + 3);
-        ensure(rh + 3, true);
-        if (idx % 2 === 0) { p.setFillColor(249,251,253); p.rect(M, y-5, CW, rh, 'F'); }
-        p.setFont('helvetica','normal'); p.setFontSize(7.5); p.setTextColor(...C.ink); p.text(descLines, col.desc, y);
-        txt(item.hsn || '-', col.hsn, y, 7.2, false, C.ink);
-        txt(item.qty ?? 0, col.qty, y, 7.2, false, C.ink, 'right');
-        txt(Number(item.rate || 0).toFixed(2), col.rate, y, 7.2, false, C.ink, 'right');
-        txt(Number(item.gst || 0) + '%', col.gst, y, 7.2, false, C.ink, 'right');
-        txt(Number(item.amount || 0).toFixed(2), col.amount, y, 7.2, true, C.ink, 'right');
-        y += rh; line(y); y += 3;
+    // PAGE 1 — Honeywell-inspired invoice particulars and line items.
+    header(); y=39;
+    if(d.irn||d.ackNo||d.ackDate){label('E-Invoice Reference (enter only after official generation)',L,y);y+=5;wrapped('IRN: '+(d.irn||'Not generated')+'   |   Ack No.: '+(d.ackNo||'—')+'   |   Ack Date: '+(d.ackDate||'—'),L,y,CW,6.2,C.muted);y+=7;}
+    const coLines=wrapped(companyAddr,L,y,119,6.8,C.muted);
+    label('Company GSTIN',R-48,y);txt(d.companyGST||'-',R,y+5,8,true,C.navy,'right');
+    y+=Math.max(coLines*3.5,9)+4;
+    wrapped(d.companyContact||'',L,y,CW,6.5,C.muted); y+=9;
+    rule(y); y+=7;
+    const colGap=7, colW=(CW-colGap)/2, xRight=L+colW+colGap;
+    label('Bill To',L,y);label('Place of Supply',xRight,y);
+    const billLines=wrapped(customer,L,y+5,colW,6.6);
+    const placeLines=wrapped('State: '+(d.place||d.customerState||'-')+'\nState Code: '+(String(d.place||d.customerState||'Gujarat').toLowerCase().includes('gujarat')?'24':'-'),xRight,y+5,colW,6.6);
+    y+=Math.max(billLines,placeLines)*3.5+10;
+    label('Remit To / Bank Details',L,y);label('Ship To',xRight,y);
+    const remitLines=wrapped(remit,L,y+5,colW,6.2);
+    const shipLines=wrapped(ship,xRight,y+5,colW,6.6);
+    y+=Math.max(remitLines,shipLines)*3.4+9;
+    rule(y);y+=7;
+    label('Order Information',L,y);y+=5;
+    const orderRows=[['Purchase Order No.',d.poNo||'-'],['Purchase Order Date',d.poDate||'-'],['Contract / Work Order No.',d.workOrderNo||'-'],['Sales Order No.',d.salesOrderNo||'-'],['Delivery Challan No.',d.deliveryChallanNo||'-'],['Currency',d.currency||'INR'],['Payment Terms',d.paymentTerms||d.terms||'As mutually agreed'],['Delivery Terms',d.deliveryTerms||'-']];
+    const leftX=L, valX=L+43, rightX=L+105, rightValX=L+145;
+    orderRows.forEach((r,i)=>{const yy=y+i*5.1;if(i<4){txt(r[0]+':',leftX,yy,6.4,false,C.muted);txt(r[1],valX,yy,6.4,true,C.ink);}else{txt(r[0]+':',rightX,yy,6.4,false,C.muted);txt(r[1],rightValX,yy,6.4,true,C.ink);}});
+    y+=orderRows.length*5.1+7; rule(y);y+=7;
+    // item table
+    const cols={no:L+2,desc:L+16,hsn:L+105,qty:L+133,unit:L+146,rate:L+164,amount:R-2};
+    const tableHead=()=>{p.setFillColor(...C.navy);p.rect(L,y-5,CW,9,'F');txt('ITEM',cols.no,y+1,6.2,true,C.white);txt('DESCRIPTION / MATERIAL',cols.desc,y+1,6.2,true,C.white);txt('HSN/SAC',cols.hsn,y+1,6.2,true,C.white);txt('QTY',cols.qty,y+1,6.2,true,C.white,'right');txt('UOM',cols.unit,y+1,6.2,true,C.white,'right');txt('UNIT PRICE',cols.rate,y+1,6.2,true,C.white,'right');txt('EXT. PRICE',cols.amount,y+1,6.2,true,C.white,'right');y+=9;};
+    tableHead();
+    (d.items||[]).forEach((it,i)=>{
+      const lines=p.splitTextToSize(String(it.desc||'Item'),84);const rh=Math.max(12,lines.length*3.4+7);
+      if(y+rh>H-22){footer(1);p.addPage();header();y=40;tableHead();}
+      if(i%2===0){p.setFillColor(249,251,253);p.rect(L,y-4,CW,rh,'F');}
+      txt(String(i+1).padStart(3,'0'),cols.no,y+2,6.5,false,C.ink);
+      p.setFont('helvetica','normal');p.setFontSize(6.7);p.setTextColor(...C.ink);p.text(lines,cols.desc,y+2);
+      txt(it.hsn||'-',cols.hsn,y+2,6.3,false,C.ink);txt(it.qty??0,cols.qty,y+2,6.3,false,C.ink,'right');txt(it.uom||'NOS',cols.unit,y+2,6.3,false,C.ink,'right');txt(Number(it.rate||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),cols.rate,y+2,6.3,false,C.ink,'right');txt(Number(it.amount||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),cols.amount,y+2,6.3,true,C.ink,'right');
+      y+=rh;rule(y);y+=3;
+      const tax=Number(it.amount||0)*Number(it.gst||0)/100;
+      txt('GST Rate: '+Number(it.gst||0).toFixed(2)+'%',cols.desc,y+1,5.8,false,C.muted);
+      txt('Item Taxable Amount',R-52,y+1,5.8,false,C.muted);txt(Number(it.amount||0).toFixed(2),R-2,y+1,5.8,false,C.ink,'right');
+      y+=5;txt('Item Tax Amount',R-52,y+1,5.8,false,C.muted);txt(tax.toFixed(2),R-2,y+1,5.8,false,C.ink,'right');y+=6;rule(y);y+=4;
     });
+    footer(1);
 
-    // Totals card
-    ensure(47);
-    y += 3;
-    const tx = 119, tw = R-tx, totalRows = [
-        ['Taxable Value', d.subtotal],
-        ['CGST', d.same ? Number(d.tax||0)/2 : 0],
-        ['SGST', d.same ? Number(d.tax||0)/2 : 0],
-        ['IGST', d.same ? 0 : Number(d.tax||0)]
-    ];
-    totalRows.forEach(([label, value]) => { txt(label, tx, y, 8, false, C.muted); txt(moneyPDF(value), R-3, y, 8, false, C.ink, 'right'); y += 6; });
-    box(tx-3, y-2, tw+3, 13, C.pale, C.pale, 1.5);
-    txt('GRAND TOTAL', tx+2, y+6, 9, true, C.navy);
-    txt(moneyPDF(d.total), R-3, y+6, 10, true, C.navy, 'right');
-    y += 20;
-
-    // Amount in words
-    ensure(15);
-    sectionLabel('Amount in words', M, y);
-    const amountWords = p.splitTextToSize(words(Number(d.total || 0)), CW-4);
-    p.setFont('helvetica','normal'); p.setFontSize(8); p.setTextColor(...C.ink); p.text(amountWords, M, y+6);
-    y += 8 + amountWords.length*4;
-
-    // Bank and terms blocks
-    ensure(34);
-    const bankY = y;
-    box(M, bankY, CW, 31, [248,250,252], C.line);
-    sectionLabel('BANK TRANSFER DETAILS', M+5, bankY+7);
-    txt('Bank: ' + (d.bank || 'Not provided'), M+5, bankY+14, 7.2, true, C.ink);
-    txt('Branch: ' + (d.bankBranch || '-'), M+78, bankY+14, 7.2, true, C.ink);
-    txt('Account Holder: ' + (d.accountHolder || '-'), M+5, bankY+22, 7.2, false, C.ink);
-    txt('A/C: ' + (d.account || 'Not provided'), M+78, bankY+22, 7.2, true, C.ink);
-    txt('IFSC: ' + (d.ifsc || 'Not provided'), R-5, bankY+22, 7.2, true, C.ink, 'right');
-    y = bankY + 37;
-    const terms = p.splitTextToSize('Terms & Conditions: ' + (d.terms || 'As mutually agreed.'), CW-4);
-    ensure(terms.length*4+16);
-    sectionLabel('Terms & conditions', M, y);
-    p.setFont('helvetica','normal'); p.setFontSize(7); p.setTextColor(...C.muted); p.text(terms, M, y+6);
-    y += terms.length*4 + 13;
-    ensure(20);
-    txt(d.signatory || 'For BYTENEX INNOVATION', R, y, 9, true, C.navy, 'right');
-    txt('Authorized Signatory', R, y+6, 7, false, C.muted, 'right');
-    pageFooter();
-    const safeFileName = String(d.invoiceNo || 'Invoice').replace(/[\\/:*?"<>|]/g, '_');
-    p.save(safeFileName + '.pdf');
+    // PAGE 2 — invoice summary, amount in words, remittance and signature.
+    p.addPage();header(true);y=43;
+    label('Invoice Summary',L,y);y+=7;
+    const summary=[['Sub Total – Taxable Amount',d.subtotal],['CGST',d.same?Number(d.tax||0)/2:0],['SGST',d.same?Number(d.tax||0)/2:0],['IGST',d.same?0:Number(d.tax||0)]];
+    const sx=104, sv=R;
+    summary.forEach(([k,v])=>{txt(k,sx,y,8,false,C.ink);txt(money(v),sv,y,8,false,C.ink,'right');y+=8;});
+    rule(y);y+=8;
+    p.setFillColor(...C.pale);p.rect(sx-4,y-5,R-sx+4,13,'F');txt('INVOICE TOTAL',sx,y+3,9,true,C.navy);txt(money(d.total),sv,y+3,10,true,C.navy,'right');y+=21;
+    txt('NET PAYABLE AMOUNT',sx,y,8.5,true,C.navy);txt(money(d.total),sv,y,9,true,C.navy,'right');y+=14;
+    label('Amount in Words',L,y);const amountLines=wrapped(words(Number(d.total||0)),L,y+6,CW,8,C.ink);y+=amountLines*4+13;
+    label('Amount of Tax Subject to Reverse Charge',L,y);txt('NA',R,y,7.5,true,C.ink,'right');y+=13;
+    rule(y);y+=8;
+    label('Bank / Remittance Details',L,y);y+=6;
+    const bankLines=wrapped(remit,L,y,CW,7,C.ink);y+=bankLines*4+10;
+    label('Terms & Conditions',L,y);const termLines=wrapped(d.terms||'As mutually agreed.',L,y+6,CW,7,C.ink);y+=termLines*4+13;
+    // Footer declaration and signature
+    const signY=Math.max(y+8, H-55);
+    txt('For '+String(d.company||'BYTENEX INNOVATION'),R,signY,8.5,true,C.navy,'right');
+    p.setDrawColor(...C.line);p.line(R-48,signY+18,R,signY+18);
+    txt('Authorized Signatory',R,signY+24,7,false,C.muted,'right');
+    wrapped('Registered Business Address: '+companyAddr,L,H-31,CW-5,6,C.muted);
+    footer(2);
+    const safe=String(d.invoiceNo||'Invoice').replace(/[\\/:*?"<>|]/g,'_');p.save(safe+'.pdf');
 }
 
     // =====================================
@@ -701,6 +763,19 @@ function pdf(d, jsPDFClass) {
             btn.innerText = 'Verifying Admin...';
 
 
+            // Allocate invoice number atomically in Supabase (shared across admin devices).
+            btn.innerText = 'Assigning Invoice Number...';
+            const fy = financialYear(d.invoiceDate);
+            const { data: allocatedNo, error: sequenceError } = await db.rpc('next_invoice_number', {
+                p_prefix: INVOICE_PREFIX,
+                p_financial_year: fy
+            });
+            if (sequenceError || !allocatedNo) {
+                throw new Error('Could not allocate a shared invoice number. Apply supabase-invoice-sequence.sql in Supabase SQL Editor, then try again. ' + (sequenceError?.message || ''));
+            }
+            d.invoiceNo = String(allocatedNo);
+            $('invoiceNo').value = d.invoiceNo;
+
             // Verify active session
 
             const { data: sessionData, error: sessionError } =
@@ -741,6 +816,17 @@ function pdf(d, jsPDFClass) {
                     invoice_no: d.invoiceNo,
                     invoice_date: d.invoiceDate,
                     due_date: d.dueDate || null,
+                    po_number: d.poNo || null,
+                    po_date: d.poDate || null,
+                    work_order_number: d.workOrderNo || null,
+                    sales_order_number: d.salesOrderNo || null,
+                    delivery_challan_number: d.deliveryChallanNo || null,
+                    payment_terms: d.paymentTerms || null,
+                    currency: d.currency || 'INR',
+                    delivery_terms: d.deliveryTerms || null,
+                    irn: d.irn || null,
+                    acknowledgement_number: d.ackNo || null,
+                    acknowledgement_date: d.ackDate || null,
 
                     company_name: d.company,
                     company_gstin: d.companyGST || null,
@@ -752,6 +838,10 @@ function pdf(d, jsPDFClass) {
                     customer_address: d.address || null,
                     customer_state: d.customerState || null,
                     place_of_supply: d.place || null,
+                    ship_to_name: d.shipName || d.customer || null,
+                    ship_to_gstin: d.shipGST || d.customerGST || null,
+                    ship_to_address: d.shipAddress || d.address || null,
+                    ship_to_state: d.shipState || d.customerState || null,
 
                     items: d.items,
 
@@ -785,13 +875,6 @@ function pdf(d, jsPDFClass) {
             // PDF download after successful database save
 
             pdf(d, jsPDFClass);
-
-
-            // Update local counter
-
-            let counter = Number(localStorage.getItem('btxCounter') || 0);
-
-            localStorage.setItem('btxCounter', String(counter + 1));
 
 
             alert('Invoice saved successfully in Supabase. PDF download started.');
@@ -835,10 +918,8 @@ function pdf(d, jsPDFClass) {
 
             addItem();
 
-            $('invoiceNo').value = nextNo();
-
-            $('invoiceDate').value =
-                new Date().toISOString().slice(0, 10);
+            $('invoiceDate').value = new Date().toISOString().slice(0, 10);
+            $('invoiceNo').value = 'Assigned by server when saved';
             loadBankProfile();
 
         }, 0);
@@ -846,7 +927,7 @@ function pdf(d, jsPDFClass) {
     });
 
 
-    console.log('Piebyte Admin initialized successfully.');
+    console.log('Bytenex Innovation Admin initialized successfully. Invoice series: BI/YY-YY/0001.');
 
 })();
 
