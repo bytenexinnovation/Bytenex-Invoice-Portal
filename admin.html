@@ -218,15 +218,25 @@
 </section>
 
 <div class="actions">
-<button class="btn" type="button" id="savePdf">
-Save Invoice & Download PDF
-</button>
-<button class="btn secondary" type="reset">Clear Form</button>
+<button class="btn secondary" type="button" id="saveDraft">Save as Draft</button>
+<button class="btn" type="button" id="finalizeInvoice">Finalize Invoice & Download PDF</button>
+<button class="btn secondary" type="reset">New / Clear Form</button>
 </div>
 
 </form>
 
-<p class="tiny">Invoices are stored securely in Supabase.</p>
+<section class="form-card" id="invoiceHistorySection">
+<div class="section-head">
+  <div><h2>Invoice History</h2><p class="muted">View saved invoices and continue editing draft invoices.</p></div>
+  <button class="btn secondary" type="button" id="toggleInvoiceHistory">Show All Invoices</button>
+</div>
+<div id="invoiceHistoryPanel" hidden>
+  <div class="form-grid" style="margin-bottom:12px"><div><label>Search invoice / customer</label><input id="invoiceSearch" placeholder="Search by invoice number or customer"></div><div><label>Status</label><select id="invoiceStatusFilter"><option value="all">All invoices</option><option value="draft">Drafts</option><option value="final">Final invoices</option></select></div></div>
+  <div class="table-scroll"><table><thead><tr><th>Invoice No.</th><th>Date</th><th>Customer</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody id="invoiceHistoryRows"><tr><td colspan="6">Click Refresh to load invoices.</td></tr></tbody></table></div>
+  <div class="actions"><button class="btn secondary smallbtn" type="button" id="refreshInvoiceHistory">Refresh List</button></div>
+</div>
+</section>
+<p class="tiny">Invoices are stored securely in Supabase. Drafts can be edited; finalized invoices remain locked.</p>
 
 </main>
 
@@ -716,184 +726,251 @@ function pdf(d, jsPDFClass) {
 }
 
     // =====================================
-    // 9. SAVE INVOICE TO SUPABASE
+    // 9. DRAFT / FINAL INVOICE WORKFLOW
     // =====================================
+    let editingInvoiceId = null;
+    let editingInvoiceStatus = null;
+    let historyCache = [];
 
-    $('savePdf').onclick = async () => {
+    function invoicePayload(d, userId, status, invoiceNo) {
+        return {
+            invoice_no: invoiceNo,
+            invoice_date: d.invoiceDate,
+            due_date: d.dueDate || null,
+            po_number: d.poNo || null,
+            po_date: d.poDate || null,
+            work_order_number: d.workOrderNo || null,
+            sales_order_number: d.salesOrderNo || null,
+            delivery_challan_number: d.deliveryChallanNo || null,
+            payment_terms: d.paymentTerms || null,
+            currency: d.currency || 'INR',
+            delivery_terms: d.deliveryTerms || null,
+            irn: d.irn || null,
+            acknowledgement_number: d.ackNo || null,
+            acknowledgement_date: d.ackDate || null,
+            company_name: d.company,
+            company_gstin: d.companyGST || null,
+            company_address: d.companyAddress,
+            company_contact: d.companyContact || null,
+            customer_name: d.customer,
+            customer_gstin: d.customerGST,
+            customer_address: d.address || null,
+            customer_state: d.customerState || null,
+            place_of_supply: d.place || null,
+            ship_to_name: d.shipName || d.customer || null,
+            ship_to_gstin: d.shipGST || d.customerGST || null,
+            ship_to_address: d.shipAddress || d.address || null,
+            ship_to_state: d.shipState || d.customerState || null,
+            items: d.items,
+            subtotal: d.subtotal,
+            tax: d.tax,
+            total: d.total,
+            bank_name: d.bank || null,
+            bank_branch: d.bankBranch || null,
+            account_holder: d.accountHolder || null,
+            account_number: d.account || null,
+            ifsc: d.ifsc || null,
+            signatory: d.signatory || null,
+            terms: d.terms || null,
+            status: status,
+            created_by: userId
+        };
+    }
 
-        const btn = $('savePdf');
-
-        saveBankProfile();
-        const d = getData();
-
-        if (
-            !d.invoiceNo ||
-            !d.invoiceDate ||
-            !d.company ||
-            !d.customer ||
-            !d.customerGST ||
-            !d.companyAddress ||
-            !d.items.length ||
-            d.items.some(i =>
-                !i.desc ||
-                !Number.isFinite(i.qty) ||
-                i.qty <= 0 ||
-                !Number.isFinite(i.rate) ||
-                i.rate < 0 ||
-                !Number.isFinite(i.gst)
-            )
-        ) {
-
-            alert('Please complete all required details and verify item quantities and rates.');
-
-            return;
-
+    function validateInvoice(d) {
+        if (!d.invoiceDate || !d.company || !d.customer || !d.customerGST || !d.companyAddress || !d.items.length ||
+            d.items.some(i => !i.desc || !Number.isFinite(i.qty) || i.qty <= 0 || !Number.isFinite(i.rate) || i.rate < 0 || !Number.isFinite(i.gst))) {
+            alert('Please complete required details and verify item quantities and rates.');
+            return false;
         }
+        return true;
+    }
 
+    async function currentAdmin() {
+        const { data: sessionData, error: sessionError } = await db.auth.getSession();
+        if (sessionError || !sessionData.session) throw new Error('Session expired. Please login again.');
+        const user = sessionData.session.user;
+        const { data: admin, error: adminError } = await db.from('admin_users').select('user_id').eq('user_id', user.id).maybeSingle();
+        if (adminError || !admin) throw new Error('Admin authorization failed.');
+        return user;
+    }
+
+    async function allocateInvoiceNumber(dateValue) {
+        const { data: allocatedNo, error } = await db.rpc('next_invoice_number', {
+            p_prefix: INVOICE_PREFIX,
+            p_financial_year: financialYear(dateValue)
+        });
+        if (error || !allocatedNo) throw new Error('Could not allocate invoice number. Check the BI invoice sequence SQL migration. ' + (error?.message || ''));
+        return String(allocatedNo);
+    }
+
+    async function saveInvoice(status) {
+        const btn = status === 'draft' ? $('saveDraft') : $('finalizeInvoice');
+        const original = btn.innerText;
         btn.disabled = true;
-        btn.innerText = 'Loading PDF Library...';
-
         try {
-
-            // Load PDF library BEFORE database insert.
-            // This prevents saving an invoice without being able to generate its PDF.
-
+            saveBankProfile();
+            const d = getData();
+            if (!validateInvoice(d)) return;
             const jsPDFClass = await loadPDFLibrary();
+            const user = await currentAdmin();
+            let invoiceNo = d.invoiceNo;
 
-            btn.innerText = 'Verifying Admin...';
-
-
-            // Allocate invoice number atomically in Supabase (shared across admin devices).
-            btn.innerText = 'Assigning Invoice Number...';
-            const fy = financialYear(d.invoiceDate);
-            const { data: allocatedNo, error: sequenceError } = await db.rpc('next_invoice_number', {
-                p_prefix: INVOICE_PREFIX,
-                p_financial_year: fy
-            });
-            if (sequenceError || !allocatedNo) {
-                throw new Error('Could not allocate a shared invoice number. Apply supabase-invoice-sequence.sql in Supabase SQL Editor, then try again. ' + (sequenceError?.message || ''));
-            }
-            d.invoiceNo = String(allocatedNo);
-            $('invoiceNo').value = d.invoiceNo;
-
-            // Verify active session
-
-            const { data: sessionData, error: sessionError } =
-                await db.auth.getSession();
-
-            if (sessionError || !sessionData.session) {
-
-                throw new Error('Session expired. Please login again.');
-
-            }
-
-            const user = sessionData.session.user;
-
-
-            // Verify admin permission
-
-            const { data: admin, error: adminError } = await db
-                .from('admin_users')
-                .select('user_id')
-                .eq('user_id', user.id)
-                .maybeSingle();
-
-            if (adminError || !admin) {
-
-                throw new Error('Admin authorization failed.');
-
-            }
-
-
-            // Save to existing invoices table
-
-            btn.innerText = 'Saving Invoice...';
-
-            const { error } = await db
-                .from('invoices')
-                .insert({
-
-                    invoice_no: d.invoiceNo,
-                    invoice_date: d.invoiceDate,
-                    due_date: d.dueDate || null,
-                    po_number: d.poNo || null,
-                    po_date: d.poDate || null,
-                    work_order_number: d.workOrderNo || null,
-                    sales_order_number: d.salesOrderNo || null,
-                    delivery_challan_number: d.deliveryChallanNo || null,
-                    payment_terms: d.paymentTerms || null,
-                    currency: d.currency || 'INR',
-                    delivery_terms: d.deliveryTerms || null,
-                    irn: d.irn || null,
-                    acknowledgement_number: d.ackNo || null,
-                    acknowledgement_date: d.ackDate || null,
-
-                    company_name: d.company,
-                    company_gstin: d.companyGST || null,
-                    company_address: d.companyAddress,
-                    company_contact: d.companyContact || null,
-
-                    customer_name: d.customer,
-                    customer_gstin: d.customerGST,
-                    customer_address: d.address || null,
-                    customer_state: d.customerState || null,
-                    place_of_supply: d.place || null,
-                    ship_to_name: d.shipName || d.customer || null,
-                    ship_to_gstin: d.shipGST || d.customerGST || null,
-                    ship_to_address: d.shipAddress || d.address || null,
-                    ship_to_state: d.shipState || d.customerState || null,
-
-                    items: d.items,
-
-                    subtotal: d.subtotal,
-                    tax: d.tax,
-                    total: d.total,
-
-                    bank_name: d.bank || null,
-                    account_number: d.account || null,
-                    ifsc: d.ifsc || null,
-                    signatory: d.signatory || null,
-                    terms: d.terms || null,
-
-                    created_by: user.id
-
-                });
-
-            if (error) {
-
-                if (error.code === '23505') {
-
-                    throw new Error('This invoice number already exists.');
-
+            if (status === 'final') {
+                if (editingInvoiceId && editingInvoiceStatus === 'final') {
+                    throw new Error('This invoice is already finalized and locked. Create a correction document instead of overwriting it.');
                 }
-
-                throw error;
-
+                invoiceNo = await allocateInvoiceNumber(d.invoiceDate);
+            } else if (!editingInvoiceId) {
+                invoiceNo = 'DRAFT-' + (window.crypto?.randomUUID ? crypto.randomUUID() : Date.now());
             }
 
+            btn.innerText = status === 'draft' ? 'Saving Draft...' : 'Finalizing...';
+            const payload = invoicePayload(d, user.id, status, invoiceNo);
+            if (status === 'final') payload.finalized_at = new Date().toISOString();
 
-            // PDF download after successful database save
+            let result;
+            if (editingInvoiceId) {
+                result = await db.from('invoices').update(payload).eq('id', editingInvoiceId).eq('status', 'draft').select('id').single();
+            } else {
+                result = await db.from('invoices').insert(payload).select('id').single();
+            }
+            if (result.error) throw result.error;
 
-            pdf(d, jsPDFClass);
-
-
-            alert('Invoice saved successfully in Supabase. PDF download started.');
-
+            editingInvoiceId = result.data.id;
+            editingInvoiceStatus = status;
+            $('invoiceNo').value = invoiceNo;
+            d.invoiceNo = invoiceNo;
+            if (status === 'final') {
+                pdf(d, jsPDFClass);
+                alert('Invoice finalized successfully. Invoice No: ' + invoiceNo + '. PDF download started.');
+                resetInvoiceForm();
+            } else {
+                alert('Draft saved successfully. You can open it from Invoice History and edit it later.');
+                await loadInvoiceHistory();
+            }
         } catch (error) {
-
-            console.error('Invoice error:', error);
-
+            console.error('Invoice workflow error:', error);
             alert(error.message || 'Invoice processing failed.');
-
         } finally {
-
             btn.disabled = false;
-            btn.innerText = 'Save Invoice & Download PDF';
-
+            btn.innerText = original;
         }
+    }
 
+    $('saveDraft').onclick = () => saveInvoice('draft');
+    $('finalizeInvoice').onclick = () => saveInvoice('final');
+
+    const formFields = {
+        invoiceDate:'invoice_date', dueDate:'due_date', place:'place_of_supply', poNo:'po_number', poDate:'po_date',
+        workOrderNo:'work_order_number', salesOrderNo:'sales_order_number', deliveryChallanNo:'delivery_challan_number',
+        paymentTerms:'payment_terms', currency:'currency', deliveryTerms:'delivery_terms', irn:'irn', ackNo:'acknowledgement_number',
+        ackDate:'acknowledgement_date', company:'company_name', companyGST:'company_gstin', companyAddress:'company_address',
+        companyContact:'company_contact', customer:'customer_name', customerGST:'customer_gstin', address:'customer_address',
+        customerState:'customer_state', shipName:'ship_to_name', shipGST:'ship_to_gstin', shipAddress:'ship_to_address',
+        shipState:'ship_to_state', bank:'bank_name', account:'account_number', ifsc:'ifsc', signatory:'signatory', terms:'terms'
     };
 
+    function fillInvoiceForm(row) {
+        Object.entries(formFields).forEach(([elementId, column]) => {
+            const el = $(elementId);
+            if (el) el.value = row[column] || '';
+        });
+        $('bankBranch').value = row.bank_branch || $('bankBranch').value;
+        $('accountHolder').value = row.account_holder || $('accountHolder').value;
+        $('invoiceNo').value = row.invoice_no || 'Draft – number assigned on finalization';
+        $('items').innerHTML = '';
+        (Array.isArray(row.items) ? row.items : []).forEach(item => {
+            addItem();
+            const tr = $('items').lastElementChild;
+            tr.querySelector('.desc').value = item.desc || '';
+            tr.querySelector('.hsn').value = item.hsn || '';
+            tr.querySelector('.qty').value = item.qty ?? 1;
+            tr.querySelector('.uom').value = item.uom || 'NOS';
+            tr.querySelector('.rate').value = item.rate ?? 0;
+            tr.querySelector('.gst').value = String(item.gst ?? 18);
+        });
+        if (!$('items').rows.length) addItem();
+        calc();
+        editingInvoiceId = row.id;
+        editingInvoiceStatus = row.status || 'final';
+        $('saveDraft').disabled = editingInvoiceStatus !== 'draft';
+        $('finalizeInvoice').disabled = editingInvoiceStatus !== 'draft';
+        $('saveDraft').innerText = 'Update Draft';
+        $('finalizeInvoice').innerText = 'Finalize This Draft';
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (editingInvoiceStatus !== 'draft') alert('This is a finalized invoice and is locked against direct editing.');
+    }
+
+    function resetInvoiceForm() {
+        editingInvoiceId = null;
+        editingInvoiceStatus = null;
+        $('invoiceForm').reset();
+        $('saveDraft').disabled = false;
+        $('finalizeInvoice').disabled = false;
+        $('saveDraft').innerText = 'Save as Draft';
+        $('finalizeInvoice').innerText = 'Finalize Invoice & Download PDF';
+    }
+
+    async function loadInvoiceHistory() {
+        const tbody = $('invoiceHistoryRows');
+        tbody.innerHTML = '<tr><td colspan="6">Loading invoices...</td></tr>';
+        try {
+            await currentAdmin();
+            const { data, error } = await db.from('invoices').select('*').order('created_at', { ascending: false }).limit(500);
+            if (error) throw error;
+            historyCache = data || [];
+            renderInvoiceHistory();
+        } catch (error) {
+            tbody.innerHTML = '<tr><td colspan="6">Could not load invoices: ' + (error.message || 'Unknown error') + '</td></tr>';
+        }
+    }
+
+    function renderInvoiceHistory() {
+        const query = $('invoiceSearch').value.trim().toLowerCase();
+        const filter = $('invoiceStatusFilter').value;
+        const rows = historyCache.filter(row => {
+            const status = row.status || 'final';
+            const matchText = String(row.invoice_no || '').toLowerCase().includes(query) || String(row.customer_name || '').toLowerCase().includes(query);
+            return matchText && (filter === 'all' || status === filter);
+        });
+        $('invoiceHistoryRows').innerHTML = rows.length ? rows.map(row => {
+            const status = row.status || 'final';
+            const safeId = String(row.id).replace(/[^a-zA-Z0-9_-]/g, '');
+            return `<tr><td>${escapeHtml(row.invoice_no || 'Draft')}</td><td>${escapeHtml(row.invoice_date || '')}</td><td>${escapeHtml(row.customer_name || '')}</td><td>${money(row.total)}</td><td>${status === 'draft' ? 'DRAFT' : 'FINAL'}</td><td><button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">${status === 'draft' ? 'Edit' : 'View'}</button> <button type="button" class="btn secondary smallbtn" data-pdf-invoice="${safeId}">PDF</button></td></tr>`;
+        }).join('') : '<tr><td colspan="6">No invoices found.</td></tr>';
+        $('invoiceHistoryRows').querySelectorAll('[data-open-invoice]').forEach(button => {
+            button.onclick = () => {
+                const row = historyCache.find(item => String(item.id) === button.dataset.openInvoice);
+                if (row) fillInvoiceForm(row);
+            };
+        });
+        $('invoiceHistoryRows').querySelectorAll('[data-pdf-invoice]').forEach(button => {
+            button.onclick = async () => {
+                try {
+                    const row = historyCache.find(item => String(item.id) === button.dataset.pdfInvoice);
+                    if (!row) return;
+                    const jsPDFClass = await loadPDFLibrary();
+                    const d = { invoiceNo:row.invoice_no, invoiceDate:row.invoice_date, dueDate:row.due_date, place:row.place_of_supply, poNo:row.po_number, poDate:row.po_date, workOrderNo:row.work_order_number, salesOrderNo:row.sales_order_number, deliveryChallanNo:row.delivery_challan_number, paymentTerms:row.payment_terms, currency:row.currency || 'INR', deliveryTerms:row.delivery_terms, irn:row.irn, ackNo:row.acknowledgement_number, ackDate:row.acknowledgement_date, company:row.company_name, companyGST:row.company_gstin, companyAddress:row.company_address, companyContact:row.company_contact, customer:row.customer_name, customerGST:row.customer_gstin, address:row.customer_address, customerState:row.customer_state, shipName:row.ship_to_name, shipGST:row.ship_to_gstin, shipAddress:row.ship_to_address, shipState:row.ship_to_state, items:row.items || [], subtotal:Number(row.subtotal || 0), tax:Number(row.tax || 0), total:Number(row.total || 0), bank:row.bank_name, bankBranch:row.bank_branch, accountHolder:row.account_holder, account:row.account_number, ifsc:row.ifsc, signatory:row.signatory, terms:row.terms };
+                    pdf(d, jsPDFClass);
+                } catch (error) { alert(error.message || 'Could not generate PDF.'); }
+            };
+        });
+    }
+
+    function escapeHtml(value) {
+        return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    $('toggleInvoiceHistory').onclick = async () => {
+        const panel = $('invoiceHistoryPanel');
+        panel.hidden = !panel.hidden;
+        $('toggleInvoiceHistory').innerText = panel.hidden ? 'Show All Invoices' : 'Hide Invoice History';
+        if (!panel.hidden) await loadInvoiceHistory();
+    };
+    $('refreshInvoiceHistory').onclick = loadInvoiceHistory;
+    $('invoiceSearch').addEventListener('input', renderInvoiceHistory);
+    $('invoiceStatusFilter').addEventListener('change', renderInvoiceHistory);
 
     // =====================================
     // 10. LOGOUT
@@ -912,6 +989,12 @@ function pdf(d, jsPDFClass) {
 
     $('invoiceForm').addEventListener('reset', () => {
 
+        editingInvoiceId = null;
+        editingInvoiceStatus = null;
+        $('saveDraft').disabled = false;
+        $('finalizeInvoice').disabled = false;
+        $('saveDraft').innerText = 'Save as Draft';
+        $('finalizeInvoice').innerText = 'Finalize Invoice & Download PDF';
         setTimeout(() => {
 
             $('items').innerHTML = '';
