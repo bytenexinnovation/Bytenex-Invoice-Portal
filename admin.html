@@ -231,12 +231,12 @@
   <button class="btn secondary" type="button" id="toggleInvoiceHistory">Show All Invoices</button>
 </div>
 <div id="invoiceHistoryPanel" hidden>
-  <div class="form-grid" style="margin-bottom:12px"><div><label>Search invoice / customer</label><input id="invoiceSearch" placeholder="Search by invoice number or customer"></div><div><label>Status</label><select id="invoiceStatusFilter"><option value="all">All invoices</option><option value="draft">Drafts</option><option value="final">Final invoices</option></select></div></div>
+  <div class="form-grid" style="margin-bottom:12px"><div><label>Search invoice / customer</label><input id="invoiceSearch" placeholder="Search by invoice number or customer"></div><div><label>Status</label><select id="invoiceStatusFilter"><option value="all">All invoices</option><option value="draft">Drafts</option><option value="final">Final invoices</option><option value="cancelled">Cancelled</option></select></div></div>
   <div class="table-scroll"><table><thead><tr><th>Invoice No.</th><th>Date</th><th>Customer</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody id="invoiceHistoryRows"><tr><td colspan="6">Click Refresh to load invoices.</td></tr></tbody></table></div>
   <div class="actions"><button class="btn secondary smallbtn" type="button" id="refreshInvoiceHistory">Refresh List</button></div>
 </div>
 </section>
-<p class="tiny">Invoices are stored securely in Supabase. Drafts can be edited; finalized invoices remain locked.</p>
+<p class="tiny">Invoices are stored securely in Supabase. Drafts can be edited or deleted; finalized invoices can only be cancelled with a reason.</p>
 
 </main>
 
@@ -937,12 +937,46 @@ function pdf(d, jsPDFClass) {
         $('invoiceHistoryRows').innerHTML = rows.length ? rows.map(row => {
             const status = row.status || 'final';
             const safeId = String(row.id).replace(/[^a-zA-Z0-9_-]/g, '');
-            return `<tr><td>${escapeHtml(row.invoice_no || 'Draft')}</td><td>${escapeHtml(row.invoice_date || '')}</td><td>${escapeHtml(row.customer_name || '')}</td><td>${money(row.total)}</td><td>${status === 'draft' ? 'DRAFT' : 'FINAL'}</td><td><button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">${status === 'draft' ? 'Edit' : 'View'}</button> <button type="button" class="btn secondary smallbtn" data-pdf-invoice="${safeId}">PDF</button></td></tr>`;
+            const statusLabel = status === 'draft' ? 'DRAFT' : (status === 'cancelled' ? 'CANCELLED' : 'FINAL');
+            const openAction = status === 'draft' ? `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">Edit</button>` : `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">View</button>`;
+            const manageAction = status === 'draft' ? `<button type="button" class="btn danger smallbtn" data-delete-invoice="${safeId}">Delete</button>` : (status === 'final' ? `<button type="button" class="btn danger smallbtn" data-cancel-invoice="${safeId}">Cancel</button>` : '');
+            return `<tr><td>${escapeHtml(row.invoice_no || 'Draft')}</td><td>${escapeHtml(row.invoice_date || '')}</td><td>${escapeHtml(row.customer_name || '')}</td><td>${money(row.total)}</td><td>${statusLabel}</td><td>${openAction} <button type="button" class="btn secondary smallbtn" data-pdf-invoice="${safeId}">PDF</button> ${manageAction}</td></tr>`;
         }).join('') : '<tr><td colspan="6">No invoices found.</td></tr>';
         $('invoiceHistoryRows').querySelectorAll('[data-open-invoice]').forEach(button => {
             button.onclick = () => {
                 const row = historyCache.find(item => String(item.id) === button.dataset.openInvoice);
                 if (row) fillInvoiceForm(row);
+            };
+        });
+        $('invoiceHistoryRows').querySelectorAll('[data-delete-invoice]').forEach(button => {
+            button.onclick = async () => {
+                const row = historyCache.find(item => String(item.id) === button.dataset.deleteInvoice);
+                if (!row || (row.status || 'final') !== 'draft') return;
+                if (!confirm('Permanently delete this draft invoice? This action cannot be undone.')) return;
+                try {
+                    await currentAdmin();
+                    const { error } = await db.from('invoices').delete().eq('id', row.id).eq('status', 'draft');
+                    if (error) throw error;
+                    alert('Draft invoice deleted.');
+                    await loadInvoiceHistory();
+                    if (editingInvoiceId === row.id) resetInvoiceForm();
+                } catch (error) { alert(error.message || 'Could not delete draft invoice. Check Supabase delete permission.'); }
+            };
+        });
+        $('invoiceHistoryRows').querySelectorAll('[data-cancel-invoice]').forEach(button => {
+            button.onclick = async () => {
+                const row = historyCache.find(item => String(item.id) === button.dataset.cancelInvoice);
+                if (!row || (row.status || 'final') !== 'final') return;
+                const reason = prompt('Enter reason for cancelling/voiding this finalized invoice:');
+                if (!reason || !reason.trim()) { alert('Cancellation reason is required.'); return; }
+                if (!confirm('Mark invoice ' + (row.invoice_no || '') + ' as CANCELLED? The record will be retained for audit.')) return;
+                try {
+                    await currentAdmin();
+                    const { error } = await db.from('invoices').update({ status: 'cancelled', cancelled_at: new Date().toISOString(), cancellation_reason: reason.trim() }).eq('id', row.id).eq('status', 'final');
+                    if (error) throw error;
+                    alert('Invoice marked as cancelled. The original record has been retained.');
+                    await loadInvoiceHistory();
+                } catch (error) { alert(error.message || 'Could not cancel invoice. Run the latest SQL migration first.'); }
             };
         });
         $('invoiceHistoryRows').querySelectorAll('[data-pdf-invoice]').forEach(button => {
