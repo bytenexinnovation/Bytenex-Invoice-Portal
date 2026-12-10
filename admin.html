@@ -291,6 +291,22 @@
   <button class="btn secondary" type="button" id="toggleInvoiceHistory">Show All Invoices</button>
 </div>
 <div id="invoiceHistoryPanel" hidden>
+  <section class="form-card" style="margin:12px 0;background:#f8fafc">
+    <div class="section-head"><div><h2>Invoice Summary</h2><p class="muted">Live totals calculated from invoices saved in Supabase.</p></div><button class="btn secondary smallbtn" type="button" id="exportInvoiceExcel">Export Excel</button></div>
+    <div class="form-grid" style="margin-bottom:14px">
+      <div><label for="summaryFrom">From Date</label><input type="date" id="summaryFrom"></div>
+      <div><label for="summaryTo">To Date</label><input type="date" id="summaryTo"></div>
+      <div><label for="summaryStatus">Summary Status</label><select id="summaryStatus"><option value="all">All statuses</option><option value="final">Final only</option><option value="draft">Draft only</option><option value="cancelled">Cancelled only</option></select></div>
+      <div style="display:flex;align-items:end"><button class="btn secondary smallbtn" type="button" id="applySummaryFilter">Apply Period</button></div>
+    </div>
+    <div class="summary-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(165px,1fr));gap:10px">
+      <div class="form-card"><span class="muted">Final Invoices</span><h2 id="sumFinalCount">0</h2></div>
+      <div class="form-card"><span class="muted">Taxable Value</span><h2 id="sumTaxable">₹0.00</h2></div>
+      <div class="form-card"><span class="muted">GST Amount</span><h2 id="sumTax">₹0.00</h2></div>
+      <div class="form-card"><span class="muted">Invoice Value</span><h2 id="sumTotal">₹0.00</h2></div>
+    </div>
+    <p class="tiny" id="summaryMeta">Summary includes final invoices only for sales and tax totals. Draft and cancelled counts are shown separately in Excel.</p>
+  </section>
   <div class="form-grid" style="margin-bottom:12px"><div><label>Search invoice / customer</label><input id="invoiceSearch" placeholder="Search by invoice number or customer"></div><div><label>Status</label><select id="invoiceStatusFilter"><option value="all">All invoices</option><option value="draft">Drafts</option><option value="final">Final invoices</option><option value="cancelled">Cancelled</option></select></div></div>
   <div class="table-scroll"><table><thead><tr><th>Invoice No.</th><th>Date</th><th>Customer</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody id="invoiceHistoryRows"><tr><td colspan="6">Click Refresh to load invoices.</td></tr></tbody></table></div>
   <div class="actions"><button class="btn secondary smallbtn" type="button" id="refreshInvoiceHistory">Refresh List</button></div>
@@ -1158,13 +1174,104 @@ function pdf(d, jsPDFClass) {
         tbody.innerHTML = '<tr><td colspan="6">Loading invoices...</td></tr>';
         try {
             await currentAdmin();
-            const { data, error } = await db.from('invoices').select('*').order('created_at', { ascending: false }).limit(500);
+            const { data, error } = await db.from('invoices').select('*').order('created_at', { ascending: false }).limit(5000);
             if (error) throw error;
             historyCache = data || [];
             renderInvoiceHistory();
+            renderInvoiceSummary();
         } catch (error) {
             tbody.innerHTML = '<tr><td colspan="6">Could not load invoices: ' + (error.message || 'Unknown error') + '</td></tr>';
         }
+    }
+
+    function normalizedStatus(row) { return row.status || 'final'; }
+    function summaryDateFilteredRows() {
+        const from = $('summaryFrom').value;
+        const to = $('summaryTo').value;
+        const status = $('summaryStatus').value;
+        return historyCache.filter(row => {
+            const date = String(row.invoice_date || '');
+            const state = normalizedStatus(row);
+            return (!from || date >= from) && (!to || date <= to) && (status === 'all' || state === status);
+        });
+    }
+    function invoiceTaxBreakdown(row) {
+        const tax = Number(row.tax || 0);
+        const companyCode = String(row.company_gstin || '').slice(0,2);
+        const customerCode = String(row.customer_gstin || '').slice(0,2);
+        const interstate = !!(companyCode && customerCode && companyCode !== customerCode);
+        return { cgst: interstate ? 0 : tax/2, sgst: interstate ? 0 : tax/2, igst: interstate ? tax : 0 };
+    }
+    function renderInvoiceSummary() {
+        const rows = summaryDateFilteredRows();
+        const finalRows = rows.filter(r => normalizedStatus(r) === 'final');
+        const taxable = finalRows.reduce((a,r) => a + Number(r.subtotal || 0), 0);
+        const tax = finalRows.reduce((a,r) => a + Number(r.tax || 0), 0);
+        const total = finalRows.reduce((a,r) => a + Number(r.total || 0), 0);
+        $('sumFinalCount').textContent = finalRows.length.toLocaleString('en-IN');
+        $('sumTaxable').textContent = money(taxable);
+        $('sumTax').textContent = money(tax);
+        $('sumTotal').textContent = money(total);
+        const drafts = rows.filter(r => normalizedStatus(r) === 'draft').length;
+        const cancelled = rows.filter(r => normalizedStatus(r) === 'cancelled').length;
+        $('summaryMeta').textContent = `${rows.length} records in selected period · ${finalRows.length} final · ${drafts} drafts · ${cancelled} cancelled. Sales totals exclude drafts and cancelled invoices.`;
+    }
+    async function loadXLSXLibrary() {
+        if (window.XLSX) return window.XLSX;
+        await new Promise((resolve,reject) => {
+            const script = document.createElement('script');
+            script.src = 'https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js';
+            script.onload = resolve; script.onerror = () => reject(new Error('Excel export library could not load. Check internet connection and retry.'));
+            document.head.appendChild(script);
+        });
+        if (!window.XLSX) throw new Error('Excel library is unavailable.');
+        return window.XLSX;
+    }
+    async function exportInvoiceExcel() {
+        const button = $('exportInvoiceExcel');
+        const oldText = button.textContent;
+        button.disabled = true; button.textContent = 'Preparing Excel...';
+        try {
+            const XLSX = await loadXLSXLibrary();
+            const rows = summaryDateFilteredRows();
+            const register = rows.map(r => {
+                const status = normalizedStatus(r);
+                const taxParts = invoiceTaxBreakdown(r);
+                return {
+                    'Invoice Number': r.invoice_no || 'Draft', 'Invoice Date': r.invoice_date || '', 'Due Date': r.due_date || '',
+                    'Status': status.toUpperCase(), 'Party / Customer': r.customer_name || '', 'GSTIN': r.customer_gstin || '',
+                    'Place of Supply': r.place_of_supply || r.customer_state || '', 'PO Number': r.po_number || '',
+                    'Taxable Value': Number(r.subtotal || 0), 'CGST': taxParts.cgst, 'SGST': taxParts.sgst, 'IGST': taxParts.igst,
+                    'Total GST': Number(r.tax || 0), 'Invoice Total': Number(r.total || 0), 'Currency': r.currency || 'INR'
+                };
+            });
+            const finalRows = rows.filter(r => normalizedStatus(r) === 'final');
+            const partyMap = new Map();
+            finalRows.forEach(r => {
+                const key = r.customer_gstin || r.customer_name || 'Unknown';
+                const item = partyMap.get(key) || { 'Party / Customer': r.customer_name || '', 'GSTIN': r.customer_gstin || '', 'Invoice Count': 0, 'Taxable Value': 0, 'GST Amount': 0, 'Invoice Total': 0 };
+                item['Invoice Count'] += 1; item['Taxable Value'] += Number(r.subtotal || 0); item['GST Amount'] += Number(r.tax || 0); item['Invoice Total'] += Number(r.total || 0); partyMap.set(key,item);
+            });
+            const rateMap = new Map();
+            finalRows.forEach(r => (Array.isArray(r.items) ? r.items : []).forEach(item => {
+                const rate = Number(item.gst || 0); const base = Number(item.amount ?? (Number(item.qty || 0) * Number(item.rate || 0)));
+                const key = `${rate}%`; const rec = rateMap.get(key) || { 'GST Rate': key, 'Taxable Value': 0, 'GST Amount': 0 };
+                rec['Taxable Value'] += base; rec['GST Amount'] += base * rate / 100; rateMap.set(key,rec);
+            }));
+            const monthMap = new Map();
+            finalRows.forEach(r => {
+                const month = String(r.invoice_date || '').slice(0,7) || 'Unknown';
+                const rec = monthMap.get(month) || { 'Month': month, 'Invoice Count': 0, 'Taxable Value': 0, 'GST Amount': 0, 'Invoice Total': 0 };
+                rec['Invoice Count']++; rec['Taxable Value'] += Number(r.subtotal || 0); rec['GST Amount'] += Number(r.tax || 0); rec['Invoice Total'] += Number(r.total || 0); monthMap.set(month,rec);
+            });
+            const summary = [{ 'Metric':'Records in selected period','Value':rows.length }, { 'Metric':'Final invoices','Value':finalRows.length }, { 'Metric':'Draft invoices','Value':rows.filter(r=>normalizedStatus(r)==='draft').length }, { 'Metric':'Cancelled invoices','Value':rows.filter(r=>normalizedStatus(r)==='cancelled').length }, { 'Metric':'Taxable value (final only)','Value':finalRows.reduce((a,r)=>a+Number(r.subtotal||0),0) }, { 'Metric':'GST amount (final only)','Value':finalRows.reduce((a,r)=>a+Number(r.tax||0),0) }, { 'Metric':'Invoice total (final only)','Value':finalRows.reduce((a,r)=>a+Number(r.total||0),0) }];
+            const wb = XLSX.utils.book_new();
+            const addSheet = (name,data) => { const ws = XLSX.utils.json_to_sheet(data.length ? data : [{ 'No data':'No records for selected period' }]); XLSX.utils.book_append_sheet(wb,ws,name); };
+            addSheet('Summary',summary); addSheet('Invoice Register',register); addSheet('Party-wise Sales',[...partyMap.values()]); addSheet('GST Rate Summary',[...rateMap.values()]); addSheet('Monthly Sales',[...monthMap.values()]);
+            const from = $('summaryFrom').value || 'All'; const to = $('summaryTo').value || 'Dates';
+            XLSX.writeFile(wb, `Bytenex_Invoice_Report_${from}_to_${to}.xlsx`);
+        } catch (e) { alert(e.message || 'Excel export failed.'); }
+        finally { button.disabled = false; button.textContent = oldText; }
     }
 
     function renderInvoiceHistory() {
@@ -1244,6 +1351,9 @@ function pdf(d, jsPDFClass) {
         if (!panel.hidden) await loadInvoiceHistory();
     };
     $('refreshInvoiceHistory').onclick = loadInvoiceHistory;
+    $('applySummaryFilter').onclick = renderInvoiceSummary;
+    $('summaryStatus').addEventListener('change', renderInvoiceSummary);
+    $('exportInvoiceExcel').onclick = exportInvoiceExcel;
     $('invoiceSearch').addEventListener('input', renderInvoiceHistory);
     $('invoiceStatusFilter').addEventListener('change', renderInvoiceHistory);
 
