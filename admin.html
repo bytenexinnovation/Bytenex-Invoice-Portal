@@ -5,6 +5,17 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Create Invoice | Bytenex Innovation</title>
 <link rel="stylesheet" href="css/style.css">
+
+<style>
+.party-toolbar{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-bottom:12px}
+.party-scroll{max-height:340px;overflow:auto;border:1px solid #d9e0e8;border-radius:10px}
+.party-scroll table{min-width:760px}
+.party-editor{padding:16px;border:1px solid #d9e0e8;border-radius:10px;background:#f8fafc;margin:12px 0}
+.party-actions{display:flex;gap:6px;flex-wrap:wrap}
+.party-count{font-size:13px;color:#64748b}
+@media(max-width:640px){.party-scroll{max-height:300px}.party-editor{padding:12px}}
+</style>
+
 </head>
 
 <body>
@@ -22,7 +33,7 @@
 <div class="page-heading">
     <p class="eyebrow">ADMIN WORKSPACE</p>
     <h1>Create GST Invoice</h1>
-    <p class="muted">Create, save and download professional GST invoices.</p>
+    <p class="muted">Create, save and download GST invoices with a reusable server-side Party Master.</p>
 </div>
 
 <form id="invoiceForm">
@@ -116,8 +127,18 @@
 </section>
 
 <section class="form-card">
-<h2>Bill To – Customer Details</h2>
+<div class="section-head">
+  <div><h2>Bill To – Customer Details</h2><p class="muted">Select a saved party or enter customer details manually.</p></div>
+  <button class="btn secondary smallbtn" type="button" id="showPartyMaster">Party Master</button>
+</div>
 <div class="form-grid">
+<div class="span2">
+<label for="partyQuickSelect">Select Saved Party</label>
+<div class="form-grid">
+  <div><select id="partyQuickSelect"><option value="">-- Select customer from Party Master --</option></select></div>
+  <div><button class="btn secondary smallbtn" type="button" id="refreshPartySelect">Refresh Parties</button></div>
+</div>
+</div>
 <div>
 <label>Customer / Company Name</label>
 <input id="customer" required>
@@ -135,6 +156,45 @@
 <input id="customerState" placeholder="Gujarat">
 </div>
 </div>
+</section>
+
+<section class="form-card" id="partyMasterSection" hidden>
+  <div class="section-head">
+    <div><h2>Party Master / Customer Database</h2><p class="muted">Saved parties are stored in your Supabase database and available for future invoices.</p></div>
+    <div class="party-actions"><button class="btn" type="button" id="addNewParty">＋ Add New Party</button><button class="btn secondary smallbtn" type="button" id="closePartyMaster">Close</button></div>
+  </div>
+  <div id="partyEditor" class="party-editor" hidden>
+    <h3 id="partyEditorTitle">Add New Party</h3>
+    <div id="partyForm">
+      <div class="form-grid">
+        <div><label for="pmName">Party / Company Name *</label><input id="pmName" required maxlength="200"></div>
+        <div><label for="pmGstin">GSTIN</label><input id="pmGstin" maxlength="15" placeholder="15-character GSTIN"></div>
+        <div class="span2"><label for="pmBillingAddress">Billing Address</label><textarea id="pmBillingAddress"></textarea></div>
+        <div><label for="pmState">State</label><input id="pmState" placeholder="Gujarat"></div>
+        <div><label for="pmPincode">PIN Code</label><input id="pmPincode" maxlength="10"></div>
+        <div><label for="pmContact">Contact Person</label><input id="pmContact"></div>
+        <div><label for="pmMobile">Mobile Number</label><input id="pmMobile" inputmode="tel"></div>
+        <div><label for="pmEmail">Email</label><input id="pmEmail" type="email"></div>
+        <div><label for="pmShipName">Ship To Name</label><input id="pmShipName"></div>
+        <div><label for="pmShipGstin">Ship To GSTIN</label><input id="pmShipGstin" maxlength="15"></div>
+        <div class="span2"><label for="pmShipAddress">Shipping Address</label><textarea id="pmShipAddress"></textarea></div>
+        <div><label for="pmShipState">Shipping State</label><input id="pmShipState"></div>
+        <div><label for="pmNotes">Notes</label><input id="pmNotes"></div>
+      </div>
+      <div class="actions"><button class="btn" type="button" id="savePartyBtn">Save Party</button><button class="btn secondary" type="button" id="cancelPartyEdit">Cancel</button></div>
+    </div>
+  </div>
+  <div class="party-toolbar">
+    <div class="party-count" id="partyCount">Loading parties...</div>
+    <div style="min-width:220px;flex:1;max-width:360px"><input id="partySearch" placeholder="Search party name / GSTIN / state"></div>
+    <div><select id="partyStatusFilter"><option value="active">Active parties</option><option value="all">All parties</option><option value="inactive">Inactive parties</option></select></div>
+    <button class="btn secondary smallbtn" type="button" id="refreshPartyList">Refresh List</button>
+  </div>
+  <div class="party-scroll"><table>
+    <thead><tr><th>Party Name</th><th>GSTIN</th><th>State</th><th>Contact</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody id="partyRows"><tr><td colspan="6">Loading parties...</td></tr></tbody>
+  </table></div>
+  <p class="tiny">Tip: Use the search box and scroll inside the party list to browse saved customers. Parties linked to invoices are deactivated instead of permanently deleted.</p>
 </section>
 
 <section class="form-card">
@@ -752,6 +812,7 @@ function pdf(d, jsPDFClass) {
             company_gstin: d.companyGST || null,
             company_address: d.companyAddress,
             company_contact: d.companyContact || null,
+            party_id: selectedPartyId || null,
             customer_name: d.customer,
             customer_gstin: d.customerGST,
             customer_address: d.address || null,
@@ -794,6 +855,178 @@ function pdf(d, jsPDFClass) {
         if (adminError || !admin) throw new Error('Admin authorization failed.');
         return user;
     }
+
+    // =====================================
+    // PARTY MASTER - Supabase customer database
+    // =====================================
+    let partyCache = [];
+    let selectedPartyId = null;
+    let editingPartyId = null;
+
+    const partyFieldIds = ['pmName','pmGstin','pmBillingAddress','pmState','pmPincode','pmContact','pmMobile','pmEmail','pmShipName','pmShipGstin','pmShipAddress','pmShipState','pmNotes'];
+    function partyFormData() {
+        return {
+            party_name: $('pmName').value.trim(),
+            gstin: $('pmGstin').value.trim().toUpperCase() || null,
+            billing_address: $('pmBillingAddress').value.trim() || null,
+            state: $('pmState').value.trim() || null,
+            pincode: $('pmPincode').value.trim() || null,
+            contact_person: $('pmContact').value.trim() || null,
+            mobile: $('pmMobile').value.trim() || null,
+            email: $('pmEmail').value.trim() || null,
+            shipping_name: $('pmShipName').value.trim() || null,
+            shipping_gstin: $('pmShipGstin').value.trim().toUpperCase() || null,
+            shipping_address: $('pmShipAddress').value.trim() || null,
+            shipping_state: $('pmShipState').value.trim() || null,
+            notes: $('pmNotes').value.trim() || null
+        };
+    }
+
+    function resetPartyEditor() {
+        editingPartyId = null;
+        $('partyForm').reset();
+        $('partyEditorTitle').innerText = 'Add New Party';
+        $('savePartyBtn').innerText = 'Save Party';
+        $('partyEditor').hidden = true;
+    }
+
+    function openPartyEditor(row = null) {
+        editingPartyId = row ? row.id : null;
+        $('partyForm').reset();
+        if (row) {
+            const map = {pmName:'party_name',pmGstin:'gstin',pmBillingAddress:'billing_address',pmState:'state',pmPincode:'pincode',pmContact:'contact_person',pmMobile:'mobile',pmEmail:'email',pmShipName:'shipping_name',pmShipGstin:'shipping_gstin',pmShipAddress:'shipping_address',pmShipState:'shipping_state',pmNotes:'notes'};
+            Object.entries(map).forEach(([id,key]) => $(id).value = row[key] || '');
+        }
+        $('partyEditorTitle').innerText = row ? 'Edit Party' : 'Add New Party';
+        $('savePartyBtn').innerText = row ? 'Update Party' : 'Save Party';
+        $('partyEditor').hidden = false;
+        $('partyEditor').scrollIntoView({behavior:'smooth',block:'nearest'});
+    }
+
+    function fillCustomerFromParty(row) {
+        if (!row) return;
+        selectedPartyId = row.id;
+        $('customer').value = row.party_name || '';
+        $('customerGST').value = row.gstin || '';
+        $('address').value = row.billing_address || '';
+        $('customerState').value = row.state || '';
+        $('shipName').value = row.shipping_name || row.party_name || '';
+        $('shipGST').value = row.shipping_gstin || row.gstin || '';
+        $('shipAddress').value = row.shipping_address || row.billing_address || '';
+        $('shipState').value = row.shipping_state || row.state || '';
+        $('place').value = row.state || '';
+        $('partyQuickSelect').value = row.id;
+        calc();
+    }
+
+    function renderPartySelect() {
+        const active = partyCache.filter(p => p.is_active !== false);
+        const current = $('partyQuickSelect').value;
+        $('partyQuickSelect').innerHTML = '<option value="">-- Select customer from Party Master --</option>' + active.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.party_name)}${p.gstin ? ' · '+escapeHtml(p.gstin) : ''}</option>`).join('');
+        if (active.some(p => String(p.id) === String(current))) $('partyQuickSelect').value = current;
+    }
+
+    function renderPartyList() {
+        const q = $('partySearch').value.trim().toLowerCase();
+        const status = $('partyStatusFilter').value;
+        const rows = partyCache.filter(p => {
+            const active = p.is_active !== false;
+            const matchStatus = status === 'all' || (status === 'active' ? active : !active);
+            const haystack = [p.party_name,p.gstin,p.state,p.contact_person,p.mobile,p.email].join(' ').toLowerCase();
+            return matchStatus && haystack.includes(q);
+        });
+        $('partyCount').innerText = `${rows.length} ${rows.length === 1 ? 'party' : 'parties'} shown · ${partyCache.length} total saved`;
+        $('partyRows').innerHTML = rows.length ? rows.map(p => {
+            const id = escapeHtml(p.id);
+            const active = p.is_active !== false;
+            return `<tr><td>${escapeHtml(p.party_name)}</td><td>${escapeHtml(p.gstin || '—')}</td><td>${escapeHtml(p.state || '—')}</td><td>${escapeHtml(p.contact_person || p.mobile || '—')}</td><td>${active ? 'ACTIVE' : 'INACTIVE'}</td><td><div class="party-actions"><button type="button" class="btn secondary smallbtn" data-party-select="${id}" ${active ? '' : 'disabled'}>Select</button><button type="button" class="btn secondary smallbtn" data-party-edit="${id}">Edit</button><button type="button" class="btn danger smallbtn" data-party-toggle="${id}">${active ? 'Deactivate' : 'Activate'}</button></div></td></tr>`;
+        }).join('') : '<tr><td colspan="6">No matching parties found.</td></tr>';
+        $('partyRows').querySelectorAll('[data-party-select]').forEach(btn => btn.onclick = () => {
+            const row = partyCache.find(p => String(p.id) === btn.dataset.partySelect);
+            if (row) { fillCustomerFromParty(row); $('partyMasterSection').hidden = true; $('showPartyMaster').innerText = 'Party Master'; window.scrollTo({top:0,behavior:'smooth'}); }
+        });
+        $('partyRows').querySelectorAll('[data-party-edit]').forEach(btn => btn.onclick = () => {
+            const row = partyCache.find(p => String(p.id) === btn.dataset.partyEdit); if (row) openPartyEditor(row);
+        });
+        $('partyRows').querySelectorAll('[data-party-toggle]').forEach(btn => btn.onclick = async () => {
+            const row = partyCache.find(p => String(p.id) === btn.dataset.partyToggle); if (!row) return;
+            const next = row.is_active === false;
+            if (!confirm(`${next ? 'Activate' : 'Deactivate'} ${row.party_name}? ${next ? '' : 'It will remain saved and existing invoices will not be changed.'}`)) return;
+            try {
+                const user = await currentAdmin();
+                const {error} = await db.from('parties').update({is_active:next,updated_by:user.id}).eq('id',row.id);
+                if (error) throw error;
+                await loadParties();
+            } catch (e) { alert(e.message || 'Could not update party status. Run the Party Master SQL migration first.'); }
+        });
+    }
+
+    async function loadParties() {
+        $('partyRows').innerHTML = '<tr><td colspan="6">Loading parties from server...</td></tr>';
+        try {
+            await currentAdmin();
+            const {data,error} = await db.from('parties').select('*').order('party_name',{ascending:true}).limit(1000);
+            if (error) throw error;
+            partyCache = data || [];
+            renderPartySelect();
+            renderPartyList();
+        } catch (e) {
+            $('partyRows').innerHTML = `<tr><td colspan="6">Could not load parties: ${escapeHtml(e.message || 'Unknown error')}. Run the Party Master SQL migration.</td></tr>`;
+            $('partyCount').innerText = 'Party database not available';
+        }
+    }
+
+    async function saveParty(event) {
+        if (event && typeof event.preventDefault === 'function') event.preventDefault();
+        const data = partyFormData();
+        if (!data.party_name) { alert('Party / Company Name is required.'); return; }
+        const btn = $('savePartyBtn');
+        btn.disabled = true;
+        try {
+            const user = await currentAdmin();
+            data.updated_by = user.id;
+            if (editingPartyId) {
+                const {error} = await db.from('parties').update(data).eq('id',editingPartyId);
+                if (error) throw error;
+                alert('Party updated successfully on server.');
+            } else {
+                data.created_by = user.id;
+                const {error} = await db.from('parties').insert(data);
+                if (error) throw error;
+                alert('Party saved successfully on server.');
+            }
+            resetPartyEditor();
+            await loadParties();
+        } catch (e) {
+            console.error('Party save error:',e);
+            alert(e.message || 'Could not save party. Check Supabase Party Master migration and admin permissions.');
+        } finally { btn.disabled = false; }
+    }
+
+    $('savePartyBtn').onclick = () => saveParty();
+    $('addNewParty').onclick = () => openPartyEditor();
+    $('cancelPartyEdit').onclick = resetPartyEditor;
+    $('showPartyMaster').onclick = async () => {
+        $('partyMasterSection').hidden = !$('partyMasterSection').hidden;
+        if (!$('partyMasterSection').hidden) { await loadParties(); $('partyMasterSection').scrollIntoView({behavior:'smooth',block:'start'}); }
+    };
+    $('closePartyMaster').onclick = () => { $('partyMasterSection').hidden = true; };
+    $('refreshPartyList').onclick = loadParties;
+    $('refreshPartySelect').onclick = loadParties;
+    $('partySearch').addEventListener('input',renderPartyList);
+    $('partyStatusFilter').addEventListener('change',renderPartyList);
+    $('partyQuickSelect').addEventListener('change',() => {
+        const row = partyCache.find(p => String(p.id) === $('partyQuickSelect').value);
+        if (row) fillCustomerFromParty(row);
+    });
+    ['customer','customerGST','address','customerState'].forEach(id => $(id).addEventListener('input',() => {
+        if (selectedPartyId) {
+            const p = partyCache.find(x => String(x.id) === String(selectedPartyId));
+            if (p && ($(id).value !== ({customer:p.party_name,customerGST:p.gstin||'',address:p.billing_address||'',customerState:p.state||''})[id])) {
+                selectedPartyId = null; $('partyQuickSelect').value = '';
+            }
+        }
+    }));
 
     async function allocateInvoiceNumber(dateValue) {
         const { data: allocatedNo, error } = await db.rpc('next_invoice_number', {
@@ -894,6 +1127,8 @@ function pdf(d, jsPDFClass) {
         calc();
         editingInvoiceId = row.id;
         editingInvoiceStatus = row.status || 'final';
+        selectedPartyId = row.party_id || null;
+        $('partyQuickSelect').value = selectedPartyId || '';
         $('saveDraft').disabled = editingInvoiceStatus !== 'draft';
         $('finalizeInvoice').disabled = editingInvoiceStatus !== 'draft';
         $('saveDraft').innerText = 'Update Draft';
@@ -905,6 +1140,8 @@ function pdf(d, jsPDFClass) {
     function resetInvoiceForm() {
         editingInvoiceId = null;
         editingInvoiceStatus = null;
+        selectedPartyId = null;
+        if ($('partyQuickSelect')) $('partyQuickSelect').value = '';
         $('invoiceForm').reset();
         $('saveDraft').disabled = false;
         $('finalizeInvoice').disabled = false;
@@ -1005,6 +1242,9 @@ function pdf(d, jsPDFClass) {
     $('refreshInvoiceHistory').onclick = loadInvoiceHistory;
     $('invoiceSearch').addEventListener('input', renderInvoiceHistory);
     $('invoiceStatusFilter').addEventListener('change', renderInvoiceHistory);
+
+    // Load server-side customer master after admin authentication.
+    await loadParties();
 
     // =====================================
     // 10. LOGOUT
