@@ -1364,10 +1364,58 @@ function pdf(d, jsPDFClass) {
     // 10. LOGOUT
     // =====================================
 
+    // =====================================
+    // 10. AUTO LOGOUT AFTER 10 MINUTES IDLE
+    // =====================================
+
+    const IDLE_TIMEOUT_MS = 10 * 60 * 1000; // 10 minutes
+    let idleLogoutTimer = null;
+    let isLoggingOut = false;
+
+    async function logoutAdmin(reason) {
+        if (isLoggingOut) return;
+        isLoggingOut = true;
+
+        if (idleLogoutTimer) clearTimeout(idleLogoutTimer);
+
+        if (reason === 'idle') {
+            alert('You have been logged out due to 10 minutes of inactivity. Please login again.');
+        }
+
+        try {
+            await window.BytenexAuth.logout();
+        } catch (error) {
+            console.error('Logout failed:', error);
+            // Fallback: send the user to the login page if the auth helper fails.
+            window.location.href = 'login.html';
+        }
+    }
+
+    function resetIdleLogoutTimer() {
+        if (isLoggingOut) return;
+
+        if (idleLogoutTimer) clearTimeout(idleLogoutTimer);
+
+        idleLogoutTimer = setTimeout(() => {
+            logoutAdmin('idle');
+        }, IDLE_TIMEOUT_MS);
+    }
+
+    // Any meaningful user activity restarts the 10-minute inactivity period.
+    ['mousemove', 'mousedown', 'keydown', 'touchstart', 'scroll', 'click'].forEach(eventName => {
+        document.addEventListener(eventName, resetIdleLogoutTimer, { passive: true });
+    });
+
+    // Do not count time while this tab is hidden; restart the idle window when it becomes visible.
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) resetIdleLogoutTimer();
+    });
+
+    resetIdleLogoutTimer();
+
+    // Manual logout button.
     $('logout').onclick = async () => {
-
-        await window.BytenexAuth.logout();
-
+        await logoutAdmin('manual');
     };
 
 
