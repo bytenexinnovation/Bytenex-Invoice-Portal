@@ -191,17 +191,21 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
 
 <div class="page-heading">
     <p class="eyebrow">ADMIN WORKSPACE</p>
-    <h1>Create GST Invoice</h1>
-    <p class="muted">Create, save and download GST invoices with a reusable server-side Party Master.</p>
+    <h1>Create Business Document</h1>
+    <p class="muted">Create invoices, quotations, proforma invoices and delivery challans using shared customer and item records.</p>
 </div>
 
 <form id="invoiceForm">
 
 <section class="form-card">
-<h2>Invoice Details</h2>
+<h2>Document Details</h2>
 <div class="form-grid">
 <div>
-<label>Invoice Number</label>
+<label for="documentType">Document Type</label>
+<select id="documentType"><option value="invoice">Tax Invoice</option><option value="quotation">Quotation</option><option value="proforma">Proforma Invoice</option><option value="challan">Delivery Challan</option></select>
+</div>
+<div>
+<label id="numberLabel">Document Number</label>
 <input id="invoiceNo" required readonly aria-readonly="true">
 </div>
 <div>
@@ -276,7 +280,7 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
 </div>
 <div class="span2">
 <label>Company Address</label>
-<textarea id="companyAddress" required>Bytenex Innovation, 1F, Property No. 452/1, Piludra, Ta. Prantij, Dist. Sabarkantha, Gujarat - 383120, India.LUT: AD240326017849V</textarea>
+<textarea id="companyAddress" required>Bytenex Innovation, 1F, Property No. 452/1, Piludra, Ta. Prantij, Dist. Sabarkantha, Gujarat - 383120, India.\nLUT: AD240326017849V</textarea>
 </div>
 <div class="span2">
 <label>Phone / Email</label>
@@ -369,7 +373,7 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
 <section class="form-card">
 <div class="section-head">
 <h2>Invoice Items</h2>
-<button type="button" class="btn secondary smallbtn" id="addItem">＋ Add Item</button>
+<button type="button" class="btn secondary smallbtn" id="addItem">＋ Add Item</button> <button type="button" class="btn secondary smallbtn" id="saveItemsToMaster">Save Items to Item Master</button>
 </div>
 
 <div class="table-scroll">
@@ -446,7 +450,7 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
 
 <section class="form-card" id="invoiceHistorySection">
 <div class="section-head">
-  <div><h2>Invoice History</h2><p class="muted">View saved invoices and continue editing draft invoices.</p></div>
+  <div><h2>Document History</h2><p class="muted">View saved invoices and continue editing draft invoices.</p></div>
   <button class="btn secondary" type="button" id="toggleInvoiceHistory">Show All Invoices</button>
 </div>
 <div id="invoiceHistoryPanel" hidden>
@@ -467,7 +471,7 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
     <p class="tiny" id="summaryMeta">Summary includes final invoices only for sales and tax totals. Draft and cancelled counts are shown separately in Excel.</p>
   </section>
   <div class="form-grid" style="margin-bottom:12px"><div><label>Search invoice / customer</label><input id="invoiceSearch" placeholder="Search by invoice number or customer"></div><div><label>Status</label><select id="invoiceStatusFilter"><option value="all">All invoices</option><option value="draft">Drafts</option><option value="final">Final invoices</option><option value="cancelled">Cancelled</option></select></div></div>
-  <div class="table-scroll"><table><thead><tr><th>Invoice No.</th><th>Date</th><th>Customer</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody id="invoiceHistoryRows"><tr><td colspan="6">Click Refresh to load invoices.</td></tr></tbody></table></div>
+  <div class="table-scroll"><table><thead><tr><th>Document No.</th><th>Date</th><th>Customer</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead><tbody id="invoiceHistoryRows"><tr><td colspan="6">Click Refresh to load invoices.</td></tr></tbody></table></div>
   <div class="actions"><button class="btn secondary smallbtn" type="button" id="refreshInvoiceHistory">Refresh List</button></div>
 </div>
 </section>
@@ -644,12 +648,37 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
     // 4. ADD INVOICE ITEM
     // =====================================
 
+    const itemMasterCache=[];
+    async function loadItemMaster(){
+        try{
+            const {data,error}=await db.from('item_master').select('*').eq('is_active',true).order('item_name');
+            if(error) throw error;
+            itemMasterCache.splice(0,itemMasterCache.length,...(data||[]));
+            let dl=$('itemMasterOptions'); if(!dl){dl=document.createElement('datalist');dl.id='itemMasterOptions';document.body.appendChild(dl);}
+            dl.innerHTML=itemMasterCache.map(x=>`<option value="${escapeHtml(x.item_name)}"></option>`).join('');
+        }catch(e){console.warn('Item Master not loaded. Run the multi-document migration.',e.message);}
+    }
+    $('saveItemsToMaster').addEventListener('click',async()=>{
+        try{
+            const user=await currentAdmin();
+            const rows=[...$('items').rows].map(r=>({item_name:r.querySelector('.desc').value.trim(),hsn_sac:r.querySelector('.hsn').value.trim()||null,unit:r.querySelector('.uom').value,default_rate:Number(r.querySelector('.rate').value)||0,gst_percent:Number(r.querySelector('.gst').value)||0,created_by:user.id,updated_by:user.id})).filter(x=>x.item_name);
+            if(!rows.length){alert('Enter at least one item description first.');return;}
+            let saved=0;
+            for(const item of rows){
+                const existing=itemMasterCache.find(x=>x.item_name.toLowerCase()===item.item_name.toLowerCase());
+                let res=existing?await db.from('item_master').update({...item,updated_at:new Date().toISOString()}).eq('id',existing.id):await db.from('item_master').insert(item);
+                if(res.error) throw res.error; saved++;
+            }
+            await loadItemMaster(); alert(saved+' item(s) saved to the shared Item Master.');
+        }catch(e){alert(e.message||'Could not save Item Master records. Run the Supabase migration and check admin access.');}
+    });
+
     function addItem() {
 
         let tr = document.createElement('tr');
 
         tr.innerHTML = `
-            <td><input class="desc" required placeholder="Description"></td>
+            <td><input class="desc" required placeholder="Description" list="itemMasterOptions"></td>
             <td><input class="hsn" placeholder="HSN/SAC"></td>
             <td><input class="qty" type="number" min="0.01" step="any" value="1"></td>
             <td><select class="uom"><option>NOS</option><option>EA</option><option>SET</option><option>LOT</option><option>MTR</option><option>KG</option><option>LTR</option><option>BOX</option><option>HOUR</option><option>DAY</option><option>MONTH</option><option>JOB</option></select></td>
@@ -670,6 +699,8 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
         `;
 
         $('items').appendChild(tr);
+        const descInput=tr.querySelector('.desc');
+        descInput.addEventListener('change',()=>{ const item=itemMasterCache.find(x=>x.item_name.toLowerCase()===descInput.value.trim().toLowerCase()); if(item){tr.querySelector('.hsn').value=item.hsn_sac||'';tr.querySelector('.uom').value=item.unit||'NOS';tr.querySelector('.rate').value=item.default_rate||0;tr.querySelector('.gst').value=String(item.gst_percent??18);calc();} });
 
         tr.querySelectorAll('input,select').forEach(x => {
             x.addEventListener('input', calc);
@@ -748,6 +779,7 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
 
         return {
 
+            docType: $('documentType').value,
             invoiceNo: $('invoiceNo').value.trim(),
             invoiceDate: $('invoiceDate').value,
             dueDate: $('dueDate').value,
@@ -908,7 +940,7 @@ function pdf(d, jsPDFClass, mode='blob') {
     const customerLines=partyLines(d.customer,d.address,d.customerState,d.customerGST);
     const shipLines=partyLines(d.shipName||d.customer,d.shipAddress||d.address,d.shipState||d.customerState,d.shipGST||d.customerGST);
     const bankLines=['Bank: '+(d.bank||'-'),'Branch: '+(d.bankBranch||'-'),'Account Name: '+(d.accountHolder||'-'),'Account No.: '+(d.account||'-'),'IFSC: '+(d.ifsc||'-')].join('\n');
-    const footer=()=>{hline(H-FOOT);txt('BYTENEX INNOVATION  |  TAX INVOICE',L,H-7,6,false,'left',muted);txt('Page '+page,R,H-7,6,false,'right',muted);};
+    const footer=()=>{hline(H-FOOT);txt('BYTENEX INNOVATION  |  '+(DOCUMENT_TITLES[d.docType||'invoice']||'TAX INVOICE'),L,H-7,6,false,'left',muted);txt('Page '+page,R,H-7,6,false,'right',muted);};
     const pageHeader=()=>{
       if(page>1){p.addPage();}
       y=12;
@@ -923,11 +955,11 @@ function pdf(d, jsPDFClass, mode='blob') {
       if(companyMobile){txt('Mobile: '+companyMobile,W/2,y,6.2,false,'center');y+=3.8;}
       txt('GSTIN: '+(d.companyGST||'-'),W/2,y,7,true,'center');y+=5;
       hline(y,.6);y+=5;
-      txt('TAX INVOICE',W/2,y,10,true,'center');y+=6;
+      txt(DOCUMENT_TITLES[d.docType||'invoice']||'TAX INVOICE',W/2,y,10,true,'center');y+=6;
       hline(y);y+=1;
       const metaH=17, half=CW/2;
       box(L,y,half,metaH);box(L+half,y,half,metaH);
-      txt('Invoice No.',L+2,y+4,6,true);txt(d.invoiceNo||'-',L+25,y+4,7,true);
+      txt((DOCUMENT_TITLES[d.docType||'invoice']||'TAX INVOICE')+' No.',L+2,y+4,6,true);txt(d.invoiceNo||'-',L+25,y+4,7,true);
       txt('Invoice Date',L+2,y+9,6,true);txt(d.invoiceDate||'-',L+25,y+9,7,false);
       txt('Due Date',L+2,y+14,6,true);txt(d.dueDate||'-',L+25,y+14,7,false);
       txt('Place of Supply',L+half+2,y+4,6,true);txt(d.place||d.customerState||'-',L+half+28,y+4,7,false);
@@ -1005,6 +1037,7 @@ function pdf(d, jsPDFClass, mode='blob') {
 
     function invoicePayload(d, userId, status, invoiceNo) {
         return {
+            document_type: d.docType || 'invoice',
             invoice_no: invoiceNo,
             invoice_date: d.invoiceDate,
             due_date: d.dueDate || null,
@@ -1172,6 +1205,7 @@ function pdf(d, jsPDFClass, mode='blob') {
                 const {error} = await db.from('parties').update({is_active:next,updated_by:user.id}).eq('id',row.id);
                 if (error) throw error;
                 await loadParties();
+    await loadItemMaster();
             } catch (e) { alert(e.message || 'Could not update party status. Run the Party Master SQL migration first.'); }
         });
     }
@@ -1212,6 +1246,7 @@ function pdf(d, jsPDFClass, mode='blob') {
             }
             resetPartyEditor();
             await loadParties();
+    await loadItemMaster();
         } catch (e) {
             console.error('Party save error:',e);
             alert(e.message || 'Could not save party. Check Supabase Party Master migration and admin permissions.');
@@ -1272,12 +1307,24 @@ function pdf(d, jsPDFClass, mode='blob') {
         setTimeout(()=>URL.revokeObjectURL(url),1500);
     };
 
-    async function allocateInvoiceNumber(dateValue) {
-        const { data: allocatedNo, error } = await db.rpc('next_invoice_number', {
-            p_prefix: INVOICE_PREFIX,
+    const DOCUMENT_PREFIXES = {invoice:'BI', quotation:'QT', proforma:'PI', challan:'DC'};
+    const DOCUMENT_TITLES = {invoice:'TAX INVOICE', quotation:'QUOTATION', proforma:'PROFORMA INVOICE', challan:'DELIVERY CHALLAN'};
+    function selectedDocumentType(){ return $('documentType')?.value || 'invoice'; }
+    function syncDocumentType(){
+        const type=selectedDocumentType(), title=DOCUMENT_TITLES[type] || 'TAX INVOICE';
+        $('numberLabel').textContent=title+' Number';
+        $('invoiceNo').value='Assigned by server when saved';
+        const h=document.querySelector('#invoiceForm .form-card h2'); if(h) h.textContent=title+' Details';
+    }
+    $('documentType').addEventListener('change',syncDocumentType);
+    syncDocumentType();
+    async function allocateInvoiceNumber(dateValue, docType='invoice') {
+        const prefix = DOCUMENT_PREFIXES[docType] || 'BI';
+        const { data: allocatedNo, error } = await db.rpc('next_document_number', {
+            p_prefix: prefix,
             p_financial_year: financialYear(dateValue)
         });
-        if (error || !allocatedNo) throw new Error('Could not allocate invoice number. Check the BI invoice sequence SQL migration. ' + (error?.message || ''));
+        if (error || !allocatedNo) throw new Error('Could not allocate '+prefix+' document number. Run the Bytenex multi-document SQL migration in Supabase. ' + (error?.message || ''));
         return String(allocatedNo);
     }
 
@@ -1297,7 +1344,7 @@ function pdf(d, jsPDFClass, mode='blob') {
                 if (editingInvoiceId && editingInvoiceStatus === 'final') {
                     throw new Error('This invoice is already finalized and locked. Create a correction document instead of overwriting it.');
                 }
-                invoiceNo = await allocateInvoiceNumber(d.invoiceDate);
+                invoiceNo = await allocateInvoiceNumber(d.invoiceDate, d.docType);
             } else if (!editingInvoiceId) {
                 invoiceNo = 'DRAFT-' + (window.crypto?.randomUUID ? crypto.randomUUID() : Date.now());
             }
@@ -1321,10 +1368,10 @@ function pdf(d, jsPDFClass, mode='blob') {
             if (status === 'final') {
                 const invoicePdfBlob = pdf(d, jsPDFClass, 'blob');
                 showInvoicePdfPreview(invoicePdfBlob, invoiceNo);
-                alert('Invoice finalized successfully. Invoice No: ' + invoiceNo + '. Preview is ready. Use Download PDF in the preview window.');
+                alert((DOCUMENT_TITLES[d.docType] || 'Document') + ' finalized successfully. Number: ' + invoiceNo + '. PDF preview is ready.');
                 resetInvoiceForm();
             } else {
-                alert('Draft saved successfully. You can open it from Invoice History and edit it later.');
+                alert((DOCUMENT_TITLES[d.docType] || 'Document') + ' draft saved successfully. You can open it from Document History and edit it later.');
                 await loadInvoiceHistory();
             }
         } catch (error) {
@@ -1350,6 +1397,7 @@ function pdf(d, jsPDFClass, mode='blob') {
     };
 
     function fillInvoiceForm(row) {
+        $('documentType').value = row.document_type || 'invoice'; syncDocumentType();
         Object.entries(formFields).forEach(([elementId, column]) => {
             const el = $(elementId);
             if (el) el.value = row[column] || '';
@@ -1383,6 +1431,7 @@ function pdf(d, jsPDFClass, mode='blob') {
     }
 
     function resetInvoiceForm() {
+        $('documentType').value='invoice'; syncDocumentType();
         editingInvoiceId = null;
         editingInvoiceStatus = null;
         selectedPartyId = null;
@@ -1513,7 +1562,9 @@ function pdf(d, jsPDFClass, mode='blob') {
             const statusLabel = status === 'draft' ? 'DRAFT' : (status === 'cancelled' ? 'CANCELLED' : 'FINAL');
             const openAction = status === 'draft' ? `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">Edit</button>` : `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">View</button>`;
             const manageAction = status === 'draft' ? `<button type="button" class="btn danger smallbtn" data-delete-invoice="${safeId}">Delete</button>` : (status === 'final' ? `<button type="button" class="btn danger smallbtn" data-cancel-invoice="${safeId}">Cancel</button>` : '');
-            return `<tr><td>${escapeHtml(row.invoice_no || 'Draft')}</td><td>${escapeHtml(row.invoice_date || '')}</td><td>${escapeHtml(row.customer_name || '')}</td><td>${money(row.total)}</td><td>${statusLabel}</td><td>${openAction} <button type="button" class="btn secondary smallbtn" data-pdf-invoice="${safeId}">PDF</button> ${manageAction}</td></tr>`;
+            const convertAction = row.document_type === 'quotation' && status === 'final' ? ` <button type="button" class="btn secondary smallbtn" data-convert-quotation="${safeId}">Convert to Invoice</button>` : '';
+            const docLabel = ({invoice:'Invoice',quotation:'Quotation',proforma:'Proforma',challan:'Challan'})[row.document_type || 'invoice'] || 'Invoice';
+            return `<tr><td><small>${docLabel}</small><br>${escapeHtml(row.invoice_no || 'Draft')}</td><td>${escapeHtml(row.invoice_date || '')}</td><td>${escapeHtml(row.customer_name || '')}</td><td>${money(row.total)}</td><td>${statusLabel}</td><td>${openAction}${convertAction} <button type="button" class="btn secondary smallbtn" data-pdf-invoice="${safeId}">PDF</button> ${manageAction}</td></tr>`;
         }).join('') : '<tr><td colspan="6">No invoices found.</td></tr>';
         $('invoiceHistoryRows').querySelectorAll('[data-open-invoice]').forEach(button => {
             button.onclick = () => {
@@ -1552,13 +1603,22 @@ function pdf(d, jsPDFClass, mode='blob') {
                 } catch (error) { alert(error.message || 'Could not cancel invoice. Run the latest SQL migration first.'); }
             };
         });
-        $('invoiceHistoryRows').querySelectorAll('[data-pdf-invoice]').forEach(button => {
+        $('invoiceHistoryRows').querySelectorAll('[data-convert-quotation]').forEach(button => {
+        button.onclick = () => {
+            const row=historyCache.find(x=>String(x.id)===button.dataset.convertQuotation); if(!row) return;
+            fillInvoiceForm(row); $('documentType').value='invoice'; syncDocumentType();
+            editingInvoiceId=null; editingInvoiceStatus=null; $('invoiceNo').value='Assigned by server when saved';
+            alert('Quotation loaded as a new Invoice draft. Review GST, dates and quantities, then Finalize Invoice. Original quotation remains unchanged.');
+            window.scrollTo({top:0,behavior:'smooth'});
+        };
+    });
+    $('invoiceHistoryRows').querySelectorAll('[data-pdf-invoice]').forEach(button => {
             button.onclick = async () => {
                 try {
                     const row = historyCache.find(item => String(item.id) === button.dataset.pdfInvoice);
                     if (!row) return;
                     const jsPDFClass = await loadPDFLibrary();
-                    const d = { invoiceNo:row.invoice_no, invoiceDate:row.invoice_date, dueDate:row.due_date, place:row.place_of_supply, poNo:row.po_number, poDate:row.po_date, workOrderNo:row.work_order_number, salesOrderNo:row.sales_order_number, deliveryChallanNo:row.delivery_challan_number, paymentTerms:row.payment_terms, currency:row.currency || 'INR', deliveryTerms:row.delivery_terms, irn:row.irn, ackNo:row.acknowledgement_number, ackDate:row.acknowledgement_date, company:row.company_name, companyGST:row.company_gstin, companyAddress:row.company_address, companyContact:row.company_contact, customer:row.customer_name, customerGST:row.customer_gstin, address:row.customer_address, customerState:row.customer_state, shipName:row.ship_to_name, shipGST:row.ship_to_gstin, shipAddress:row.ship_to_address, shipState:row.ship_to_state, items:row.items || [], subtotal:Number(row.subtotal || 0), tax:Number(row.tax || 0), total:Number(row.total || 0), bank:row.bank_name, bankBranch:row.bank_branch, accountHolder:row.account_holder, account:row.account_number, ifsc:row.ifsc, signatory:row.signatory, terms:row.terms };
+                    const d = { docType:row.document_type || 'invoice', invoiceNo:row.invoice_no, invoiceDate:row.invoice_date, dueDate:row.due_date, place:row.place_of_supply, poNo:row.po_number, poDate:row.po_date, workOrderNo:row.work_order_number, salesOrderNo:row.sales_order_number, deliveryChallanNo:row.delivery_challan_number, paymentTerms:row.payment_terms, currency:row.currency || 'INR', deliveryTerms:row.delivery_terms, irn:row.irn, ackNo:row.acknowledgement_number, ackDate:row.acknowledgement_date, company:row.company_name, companyGST:row.company_gstin, companyAddress:row.company_address, companyContact:row.company_contact, customer:row.customer_name, customerGST:row.customer_gstin, address:row.customer_address, customerState:row.customer_state, shipName:row.ship_to_name, shipGST:row.ship_to_gstin, shipAddress:row.ship_to_address, shipState:row.ship_to_state, items:row.items || [], subtotal:Number(row.subtotal || 0), tax:Number(row.tax || 0), total:Number(row.total || 0), bank:row.bank_name, bankBranch:row.bank_branch, accountHolder:row.account_holder, account:row.account_number, ifsc:row.ifsc, signatory:row.signatory, terms:row.terms };
                     pdf(d, jsPDFClass, 'download');
                 } catch (error) { alert(error.message || 'Could not generate PDF.'); }
             };
@@ -1584,6 +1644,7 @@ function pdf(d, jsPDFClass, mode='blob') {
 
     // Load server-side customer master after admin authentication.
     await loadParties();
+    await loadItemMaster();
 
     // =====================================
     // 10. LOGOUT
