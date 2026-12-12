@@ -276,7 +276,7 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
 </div>
 <div class="span2">
 <label>Company Address</label>
-<textarea id="companyAddress" required>Bytenex Innovation, 1F, Property No. 452/1, Piludra, Ta. Prantij, Dist. Sabarkantha, Gujarat - 383120, India. LUT: AD240326017849V</textarea>
+<textarea id="companyAddress" required>Bytenex Innovation, 1F, Property No. 452/1, Piludra, Ta. Prantij, Dist. Sabarkantha, Gujarat - 383120, India.LUT: AD240326017849V</textarea>
 </div>
 <div class="span2">
 <label>Phone / Email</label>
@@ -894,17 +894,22 @@ function pdf(d, jsPDFClass, mode='blob') {
     const box=(x,yy,w,h)=>{p.setDrawColor(...line);p.setLineWidth(.2);p.rect(x,yy,w,h);};
     const section=(title,yy)=>{txt(title.toUpperCase(),L+1,yy,7,true);hline(yy+2);return yy+6;};
     const companyAddress=String(d.companyAddress||'').replace(/\\n/g,'\n');
-    const customerLines=[d.customer||'-',d.address||'-','State: '+(d.customerState||'-'),'GSTIN: '+(d.customerGST||'-')].join('\n');
-    const shipLines=[d.shipName||d.customer||'-',d.shipAddress||d.address||'-','State: '+(d.shipState||d.customerState||'-'),'GSTIN: '+(d.shipGST||d.customerGST||'-')].join('\n');
+    // Remove party metadata accidentally embedded in address text; print it once in dedicated rows.
+    const cleanAddress = value => String(value || '').split(/\r?\n/).map(v=>v.trim()).filter(v=>v && !/^(state|country|gstin(?: number)?|pan(?: no)?|state code)\s*:/i.test(v)).join('\n');
+    const partyLines = (name,address,state,gstin) => [name||'-',cleanAddress(address)||'-',state?'State: '+state:null,gstin?'GSTIN: '+gstin:null].filter(Boolean);
+    const customerLines=partyLines(d.customer,d.address,d.customerState,d.customerGST);
+    const shipLines=partyLines(d.shipName||d.customer,d.shipAddress||d.address,d.shipState||d.customerState,d.shipGST||d.customerGST);
     const bankLines=['Bank: '+(d.bank||'-'),'Branch: '+(d.bankBranch||'-'),'Account Name: '+(d.accountHolder||'-'),'Account No.: '+(d.account||'-'),'IFSC: '+(d.ifsc||'-')].join('\n');
     const footer=()=>{hline(H-FOOT);txt('BYTENEX INNOVATION  |  TAX INVOICE',L,H-7,6,false,'left',muted);txt('Page '+page,R,H-7,6,false,'right',muted);};
     const pageHeader=()=>{
       if(page>1){p.addPage();}
       y=12;
+      // Use the same embedded Bytenex logo as the portal header.
+      try { p.addImage(BYTENEX_LOGO_PNG,'PNG',L,y-3,22,18); } catch(e) { console.warn('Invoice logo could not be embedded',e); }
       p.setFont('helvetica','bold');p.setFontSize(15);p.setTextColor(...ink);
-      p.text(String(d.company||'BYTENEX INNOVATION').toUpperCase(),W/2,y+3,{align:'center'});
+      p.text(String(d.company||'BYTENEX INNOVATION').toUpperCase(),W/2+8,y+3,{align:'center'});
       y+=8;
-      const co=wrap(companyAddress,W/2-65,y,130,7);y+=co*3.5+1;
+      const co=wrap(companyAddress,W/2-57,y,114,7);y+=co*3.5+1;
       txt('GSTIN: '+(d.companyGST||'-'),W/2,y,7,true,'center');y+=5;
       if(d.companyContact){const cc=wrap(d.companyContact,W/2-75,y,150,6);y+=cc*3+1;}
       hline(y,.6);y+=5;
@@ -919,14 +924,20 @@ function pdf(d, jsPDFClass, mode='blob') {
       txt('PO / Work Order',L+half+2,y+9,6,true);txt(d.poNo||d.workOrderNo||'-',L+half+28,y+9,7,false);
       txt('Currency',L+half+2,y+14,6,true);txt(d.currency||'INR',L+half+28,y+14,7,false);
       y+=metaH;
-      const gap=3, w=(CW-gap)/2, h=31;
+      const gap=3, w=(CW-gap)/2;
+      const leftWrapped=customerLines.flatMap(v=>p.splitTextToSize(String(v),w-4));
+      const rightWrapped=shipLines.flatMap(v=>p.splitTextToSize(String(v),w-4));
+      const partyTextLines=Math.max(leftWrapped.length,rightWrapped.length);
+      const h=Math.max(25,10+partyTextLines*3.1+3);
       box(L,y,w,h);box(L+w+gap,y,w,h);
-      txt('BILL TO',L+2,y+5,6.5,true);wrap(customerLines,L+2,y+10,w-4,6.5);
-      txt('SHIP TO',L+w+gap+2,y+5,6.5,true);wrap(shipLines,L+w+gap+2,y+10,w-4,6.5);
-      y+=h+5;
+      txt('BILL TO',L+2,y+5,6.5,true);p.setFont('helvetica','normal');p.setFontSize(6.1);p.setTextColor(...ink);p.text(leftWrapped,L+2,y+9.5);
+      txt('SHIP TO',L+w+gap+2,y+5,6.5,true);p.setFont('helvetica','normal');p.setFontSize(6.1);p.setTextColor(...ink);p.text(rightWrapped,L+w+gap+2,y+9.5);
+      y+=h+4;
       if(d.irn||d.ackNo||d.ackDate){
-        box(L,y,CW,12);txt('E-INVOICE REFERENCE',L+2,y+4,6,true);
-        txt('IRN: '+(d.irn||'-')+'   Ack No.: '+(d.ackNo||'-')+'   Ack Date: '+(d.ackDate||'-'),L+2,y+9,6,false);y+=15;
+        const refText='IRN: '+(d.irn||'-')+'   Ack No.: '+(d.ackNo||'-')+'   Ack Date: '+(d.ackDate||'-');
+        const refLines=p.splitTextToSize(refText,CW-4);const rh=8+refLines.length*3;
+        box(L,y,CW,rh);txt('E-INVOICE REFERENCE',L+2,y+4,6,true);
+        p.setFont('helvetica','normal');p.setFontSize(5.8);p.setTextColor(...ink);p.text(refLines,L+2,y+7.5);y+=rh+3;
       }
     };
     const cols=[L+2,L+12,L+92,L+112,L+127,L+145,R-2];
