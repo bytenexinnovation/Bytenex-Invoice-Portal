@@ -209,11 +209,11 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
 <input id="invoiceNo" required readonly aria-readonly="true">
 </div>
 <div>
-<label>Invoice Date</label>
+<label id="dateLabel">Invoice Date</label>
 <input id="invoiceDate" type="date" required>
 </div>
 <div>
-<label>Due Date</label>
+<label id="dueDateLabel">Due Date</label>
 <input id="dueDate" type="date">
 </div>
 <div>
@@ -957,14 +957,16 @@ function pdf(d, jsPDFClass, mode='blob') {
       hline(y,.6);y+=5;
       txt(DOCUMENT_TITLES[d.docType||'invoice']||'TAX INVOICE',W/2,y,10,true,'center');y+=6;
       hline(y);y+=1;
-      const metaH=17, half=CW/2;
+      const isChallan = d.docType === 'challan';
+      const metaH= isChallan ? 17 : 17, half=CW/2;
       box(L,y,half,metaH);box(L+half,y,half,metaH);
-      txt((DOCUMENT_TITLES[d.docType||'invoice']||'TAX INVOICE')+' No.',L+2,y+4,6,true);txt(d.invoiceNo||'-',L+25,y+4,7,true);
-      txt('Invoice Date',L+2,y+9,6,true);txt(d.invoiceDate||'-',L+25,y+9,7,false);
-      txt('Due Date',L+2,y+14,6,true);txt(d.dueDate||'-',L+25,y+14,7,false);
-      txt('Place of Supply',L+half+2,y+4,6,true);txt(d.place||d.customerState||'-',L+half+28,y+4,7,false);
-      txt('PO / Work Order',L+half+2,y+9,6,true);txt(d.poNo||d.workOrderNo||'-',L+half+28,y+9,7,false);
-      txt('Currency',L+half+2,y+14,6,true);txt(d.currency||'INR',L+half+28,y+14,7,false);
+      const numberLabel = isChallan ? 'DC Number' : (DOCUMENT_TITLES[d.docType||'invoice']||'TAX INVOICE')+' No.';
+      txt(numberLabel,L+2,y+4,6,true);txt(d.invoiceNo||'-',L+37,y+4,7,true);
+      txt(isChallan?'Challan Date':(d.docType==='quotation'?'Quotation Date':d.docType==='proforma'?'Proforma Date':'Invoice Date'),L+2,y+9,6,true);txt(d.invoiceDate||'-',L+37,y+9,7,false);
+      if(!isChallan){txt(d.docType==='quotation'?'Valid Until':'Due Date',L+2,y+14,6,true);txt(d.dueDate||'-',L+37,y+14,7,false);}
+      txt(isChallan?'Reference / PO':'Place of Supply',L+half+2,y+4,6,true);txt(isChallan?(d.poNo||d.workOrderNo||'-'):(d.place||d.customerState||'-'),L+half+34,y+4,7,false);
+      txt('PO / Work Order',L+half+2,y+9,6,true);txt(d.poNo||d.workOrderNo||'-',L+half+34,y+9,7,false);
+      txt('Currency',L+half+2,y+14,6,true);txt(d.currency||'INR',L+half+34,y+14,7,false);
       y+=metaH;
       const gap=3, w=(CW-gap)/2;
       const leftWrapped=customerLines.flatMap(v=>p.splitTextToSize(String(v),w-4));
@@ -975,7 +977,7 @@ function pdf(d, jsPDFClass, mode='blob') {
       txt('BILL TO',L+2,y+5,6.5,true);p.setFont('helvetica','normal');p.setFontSize(6.1);p.setTextColor(...ink);p.text(leftWrapped,L+2,y+9.5);
       txt('SHIP TO',L+w+gap+2,y+5,6.5,true);p.setFont('helvetica','normal');p.setFontSize(6.1);p.setTextColor(...ink);p.text(rightWrapped,L+w+gap+2,y+9.5);
       y+=h+4;
-      if(d.irn||d.ackNo||d.ackDate){
+      if(d.docType!=='challan' && (d.irn||d.ackNo||d.ackDate)){
         const refText='IRN: '+(d.irn||'-')+'   Ack No.: '+(d.ackNo||'-')+'   Ack Date: '+(d.ackDate||'-');
         const refLines=p.splitTextToSize(refText,CW-4);const rh=8+refLines.length*3;
         box(L,y,CW,rh);txt('E-INVOICE REFERENCE',L+2,y+4,6,true);
@@ -987,7 +989,8 @@ function pdf(d, jsPDFClass, mode='blob') {
       const yy=y, hh=8;p.setFillColor(...pale);p.rect(L,yy,CW,hh,'F');box(L,yy,CW,hh);
       txt('Sr.',cols[0],yy+5.2,6,true);txt('Particulars',cols[1],yy+5.2,6,true);
       txt('HSN/SAC',cols[2],yy+5.2,6,true);txt('Qty',cols[3],yy+5.2,6,true,'right');
-      txt('Rate',cols[4],yy+5.2,6,true,'right');txt('GST %',cols[5],yy+5.2,6,true,'right');txt('Amount',cols[6],yy+5.2,6,true,'right');
+      if(d.docType==='challan'){txt('Unit',cols[4],yy+5.2,6,true,'right');txt('Remarks',cols[6],yy+5.2,6,true,'right');}
+      else {txt('Rate',cols[4],yy+5.2,6,true,'right');txt('GST %',cols[5],yy+5.2,6,true,'right');txt('Amount',cols[6],yy+5.2,6,true,'right');}
       y+=hh;
     };
     const items=Array.isArray(d.items)?d.items:[];
@@ -999,25 +1002,39 @@ function pdf(d, jsPDFClass, mode='blob') {
       box(L,y,CW,rowH);
       txt(i+1,cols[0],y+5.2,6,false);p.setFont('helvetica','normal');p.setFontSize(6.5);p.setTextColor(...ink);p.text(descLines,cols[1],y+4.5);
       txt(it.hsn||'-',cols[2],y+5.2,6,false);txt(it.qty??0,cols[3],y+5.2,6,false,'right');
-      txt(Number(it.rate||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),cols[4],y+5.2,6,false,'right');
+      if(d.docType==='challan'){txt(it.unit||'Nos.',cols[4],y+5.2,6,false,'right');}
+      else {txt(Number(it.rate||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),cols[4],y+5.2,6,false,'right');
       txt(Number(it.gst||0).toFixed(2),cols[5],y+5.2,6,false,'right');
-      txt(Number(it.amount||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),cols[6],y+5.2,6,false,'right');
+      txt(Number(it.amount||0).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}),cols[6],y+5.2,6,false,'right');}
       y+=rowH;
     });
     if(y+73>H-FOOT-3){footer();page++;pageHeader();}
     y+=4;hline(y,.5);y+=5;
     // Summary aligned to the right, like a conventional accounting printout.
     const sx=L+CW*.53, sv=R-2;
-    const summaryRows=[['Taxable Value',d.subtotal],['CGST',d.same?Number(d.tax||0)/2:0],['SGST',d.same?Number(d.tax||0)/2:0],['IGST',d.same?0:Number(d.tax||0)]];
-    summaryRows.forEach(([k,v])=>{txt(k,sx,y,7,false);txt(money(v),sv,y,7,false,'right');y+=5;});
-    hline(y);y+=6;
-    p.setFillColor(...pale);p.rect(sx-2,y-4,R-sx+2,10,'F');txt('GRAND TOTAL',sx,y+2.5,8,true);txt(money(d.total),sv,y+2.5,8,true,'right');y+=14;
-    txt('Amount in Words',L,y,6.5,true);y+=5;const aw=wrap(words(Number(d.total||0)),L,y,CW,7);y+=aw*3.5+5;
-    txt('Tax payable on reverse charge:  No',L,y,6.5,false,'left',muted);y+=7;
+    if(d.docType==='challan'){
+      const totalQty=items.reduce((n,it)=>n+Number(it.qty||0),0);
+      txt('Total Quantity',sx,y,7,true);txt(String(totalQty),sv,y,7,true,'right');y+=6;
+      hline(y);y+=7;
+      txt('Goods received in good condition',L,y,6.5,false);y+=7;
+    } else {
+      const summaryRows=[['Taxable Value',d.subtotal],['CGST',d.same?Number(d.tax||0)/2:0],['SGST',d.same?Number(d.tax||0)/2:0],['IGST',d.same?0:Number(d.tax||0)]];
+      summaryRows.forEach(([k,v])=>{txt(k,sx,y,7,false);txt(money(v),sv,y,7,false,'right');y+=5;});
+      hline(y);y+=6;
+      p.setFillColor(...pale);p.rect(sx-2,y-4,R-sx+2,10,'F');txt('GRAND TOTAL',sx,y+2.5,8,true);txt(money(d.total),sv,y+2.5,8,true,'right');y+=14;
+      txt('Amount in Words',L,y,6.5,true);y+=5;const aw=wrap(words(Number(d.total||0)),L,y,CW,7);y+=aw*3.5+5;
+      txt('Tax payable on reverse charge:  No',L,y,6.5,false,'left',muted);y+=7;
+    }
     if(y+32>H-FOOT-2){footer();page++;pageHeader();}
-    const bankW=CW*.56;box(L,y,bankW,29);box(L+bankW,y,CW-bankW,29);
-    txt('BANK DETAILS',L+2,y+5,6.5,true);wrap(bankLines,L+2,y+10,bankW-4,6.2);
-    txt('TERMS & CONDITIONS',L+bankW+2,y+5,6.5,true);wrap(d.terms||d.paymentTerms||'As mutually agreed.',L+bankW+2,y+10,CW-bankW-4,6.2);
+    if(d.docType==='challan'){
+      const bw=CW/2;box(L,y,bw,29);box(L+bw,y,bw,29);
+      txt('DISPATCHED BY',L+2,y+5,6.5,true);wrap('Name: ____________________\\nVehicle No.: _______________\\nDate: _____________________',L+2,y+11,bw-4,6.2);
+      txt('RECEIVED BY',L+bw+2,y+5,6.5,true);wrap('Name: ____________________\\nSignature: _________________\\nDate: _____________________',L+bw+2,y+11,bw-4,6.2);
+    } else {
+      const bankW=CW*.56;box(L,y,bankW,29);box(L+bankW,y,CW-bankW,29);
+      txt('BANK DETAILS',L+2,y+5,6.5,true);wrap(bankLines,L+2,y+10,bankW-4,6.2);
+      txt('TERMS & CONDITIONS',L+bankW+2,y+5,6.5,true);wrap(d.terms||d.paymentTerms||'As mutually agreed.',L+bankW+2,y+10,CW-bankW-4,6.2);
+    }
     y+=34;
     txt('For '+String(d.company||'BYTENEX INNOVATION'),R,y+3,7.5,true,'right');
     // Permanent company signature and stamp supplied by the user.
@@ -1083,7 +1100,7 @@ function pdf(d, jsPDFClass, mode='blob') {
     }
 
     function validateInvoice(d) {
-        if (!d.invoiceDate || !d.company || !d.customer || !d.customerGST || !d.companyAddress || !d.items.length ||
+        if (!d.invoiceDate || !d.company || !d.customer || (d.docType !== 'challan' && !d.customerGST) || !d.companyAddress || !d.items.length ||
             d.items.some(i => !i.desc || !Number.isFinite(i.qty) || i.qty <= 0 || !Number.isFinite(i.rate) || i.rate < 0 || !Number.isFinite(i.gst))) {
             alert('Please complete required details and verify item quantities and rates.');
             return false;
@@ -1312,9 +1329,17 @@ function pdf(d, jsPDFClass, mode='blob') {
     function selectedDocumentType(){ return $('documentType')?.value || 'invoice'; }
     function syncDocumentType(){
         const type=selectedDocumentType(), title=DOCUMENT_TITLES[type] || 'TAX INVOICE';
-        $('numberLabel').textContent=title+' Number';
-        $('invoiceNo').value='Assigned by server when saved';
+        const challan = type === 'challan';
+        $('numberLabel').textContent = (challan ? 'Delivery Challan' : title) + ' Number';
+        $('dateLabel').textContent = challan ? 'Challan Date' : (type === 'quotation' ? 'Quotation Date' : type === 'proforma' ? 'Proforma Invoice Date' : 'Invoice Date');
+        $('dueDateLabel').textContent = type === 'quotation' ? 'Valid Until' : 'Due Date';
+        $('dueDate').closest('div').hidden = challan;
+        $('deliveryChallanNo').closest('div').hidden = true;
+        ['paymentTerms','irn','ackNo','ackDate'].forEach(id => { $(id).closest('div').hidden = challan; });
+        $('customerGST').required = !challan;
         const h=document.querySelector('#invoiceForm .form-card h2'); if(h) h.textContent=title+' Details';
+        $('invoiceNo').value='Assigned by server when saved';
+        const saveBtn=$('finalizeInvoice'); if(saveBtn) saveBtn.textContent=challan?'Finalize Delivery Challan':'Finalize '+(DOCUMENT_TITLES[type]||'Document');
     }
     $('documentType').addEventListener('change',syncDocumentType);
     syncDocumentType();
