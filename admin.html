@@ -1246,8 +1246,13 @@ function pdf(d, jsPDFClass, mode='blob') {
     async function initializeUserManagement() {
         const section = $('userManagementSection');
         if (!section) return;
-        try { await currentUser(); } catch (_) { return; }
-        if (!bytenexIsAdmin) { section.hidden = true; return; }
+        try { await currentUser(); } catch (error) {
+            section.hidden = false;
+            const heading = section.querySelector('.section-head');
+            if (heading) heading.insertAdjacentHTML('afterend', `<p class="tiny" style="color:#b42318">Admin verification failed: ${safeText(error.message)}. Check the is_bytenex_admin() RPC and your admin_users entry.</p>`);
+            return;
+        }
+        if (!bytenexIsAdmin) { section.hidden = true; console.warn('User Management hidden: current account is not listed as an admin in admin_users.'); return; }
         section.hidden = false;
         $('refreshUsers').onclick = async () => { try { await refreshManagedUsers(); } catch (e) { alert(e.message); } };
         $('createPortalUser').onclick = async () => {
@@ -1397,8 +1402,6 @@ function pdf(d, jsPDFClass, mode='blob') {
                 const {error} = await db.from('parties').update({is_active:next,updated_by:user.id}).eq('id',row.id);
                 if (error) throw error;
                 await loadParties();
-    await loadItemMaster();
-    await initializeUserManagement();
             } catch (e) { alert(e.message || 'Could not update party status. Run the Party Master SQL migration first.'); }
         });
     }
@@ -1439,7 +1442,6 @@ function pdf(d, jsPDFClass, mode='blob') {
             }
             resetPartyEditor();
             await loadParties();
-    await loadItemMaster();
         } catch (e) {
             console.error('Party save error:',e);
             alert(e.message || 'Could not save party. Check Supabase Party Master migration and admin permissions.');
@@ -1857,6 +1859,7 @@ function pdf(d, jsPDFClass, mode='blob') {
     // Load shared customer and item masters for the authenticated account.
     await loadParties();
     await loadItemMaster();
+    await initializeUserManagement();
 
     // =====================================
     // 10. LOGOUT
