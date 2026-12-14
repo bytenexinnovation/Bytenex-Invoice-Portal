@@ -183,7 +183,8 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
 </a>
     <div class="head-actions">
         <a class="toplink" href="customer.html">Customer Portal</a>
-        <button class="btn smallbtn" id="logout">Logout</button>
+        <button class="btn secondary" type="button" id="changeOwnPassword">Change Password</button>
+    <button class="btn smallbtn" id="logout">Logout</button>
     </div>
 </header>
 
@@ -194,6 +195,20 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
     <h1>Create Business Document</h1>
     <p class="muted">Create invoices, quotations, proforma invoices and delivery challans using shared customer and item records.</p>
 </div>
+
+
+<section class="form-card" id="userManagementSection" hidden style="margin:20px 0;border-top:3px solid #7b55bd!important">
+  <div class="section-head"><div><h2>User Management</h2><p class="muted">Create and manage Bytenex portal login accounts. Admin access only.</p></div><button class="btn secondary smallbtn" type="button" id="refreshUsers">Refresh Users</button></div>
+  <div class="form-grid" style="margin:12px 0">
+    <div><label for="newUserName">Full Name</label><input id="newUserName" placeholder="Employee name" maxlength="100"></div>
+    <div><label for="newUserEmail">Email Address</label><input id="newUserEmail" type="email" placeholder="user@company.com" maxlength="254"></div>
+    <div><label for="newUserPassword">Temporary Password</label><input id="newUserPassword" type="password" placeholder="Minimum 8 characters" minlength="8"></div>
+    <div><label for="newUserRole">Account Role</label><select id="newUserRole"><option value="user">Normal User</option><option value="admin">Admin</option></select></div>
+  </div>
+  <div class="actions"><button class="btn" type="button" id="createPortalUser">Create User Account</button></div>
+  <p class="tiny">New accounts are created directly in Supabase Auth. Share the temporary password securely with the employee and ask them to change it after first login.</p>
+  <div class="table-scroll" style="margin-top:14px"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead><tbody id="managedUsersRows"><tr><td colspan="5">Click Refresh Users to load accounts.</td></tr></tbody></table></div>
+</section>
 
 <form id="invoiceForm">
 
@@ -660,7 +675,7 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
     }
     $('saveItemsToMaster').addEventListener('click',async()=>{
         try{
-            const user=await currentAdmin();
+            const user=await currentUser();
             const rows=[...$('items').rows].map(r=>({item_name:r.querySelector('.desc').value.trim(),hsn_sac:r.querySelector('.hsn').value.trim()||null,unit:r.querySelector('.uom').value,default_rate:Number(r.querySelector('.rate').value)||0,gst_percent:Number(r.querySelector('.gst').value)||0,created_by:user.id,updated_by:user.id})).filter(x=>x.item_name);
             if(!rows.length){alert('Enter at least one item description first.');return;}
             let saved=0;
@@ -1184,13 +1199,97 @@ function pdf(d, jsPDFClass, mode='blob') {
         return true;
     }
 
-    async function currentAdmin() {
+    let bytenexIsAdmin = false;
+    async function currentUser() {
         const { data: sessionData, error: sessionError } = await db.auth.getSession();
         if (sessionError || !sessionData.session) throw new Error('Session expired. Please login again.');
         const user = sessionData.session.user;
-        const { data: admin, error: adminError } = await db.from('admin_users').select('user_id').eq('user_id', user.id).maybeSingle();
-        if (adminError || !admin) throw new Error('Admin authorization failed.');
+        const { data: adminFlag, error: roleError } = await db.rpc('is_bytenex_admin');
+        if (roleError) throw new Error('Could not verify user permissions: ' + roleError.message);
+        bytenexIsAdmin = adminFlag === true;
         return user;
+    }
+    async function currentAdmin() {
+        const user = await currentUser();
+        if (!bytenexIsAdmin) throw new Error('Admin permission required for this action.');
+        return user;
+    }
+
+    // =====================================
+    // ADMIN USER MANAGEMENT (Edge Function)
+    // =====================================
+    async function callUserAdmin(action, payload = {}) {
+        const { data, error } = await db.functions.invoke('bytenex-user-admin', { body: { action, ...payload } });
+        if (error) {
+            let message = error.message || 'User management request failed.';
+            try { if (error.context && typeof error.context.json === 'function') { const detail = await error.context.json(); message = detail.error || detail.message || message; } } catch (_) {}
+            throw new Error(message);
+        }
+        if (data && data.error) throw new Error(data.error);
+        return data;
+    }
+
+    function safeText(value) {
+        return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+    }
+
+    async function refreshManagedUsers() {
+        await currentAdmin();
+        const body = $('managedUsersRows');
+        body.innerHTML = '<tr><td colspan="5">Loading users...</td></tr>';
+        const result = await callUserAdmin('list_users');
+        const users = result.users || [];
+        if (!users.length) { body.innerHTML = '<tr><td colspan="5">No users found.</td></tr>'; return; }
+        body.innerHTML = users.map(u => `<tr><td>${safeText(u.full_name || '—')}</td><td>${safeText(u.email)}</td><td>${u.role === 'admin' ? 'Admin' : 'Normal User'}</td><td>${u.is_active ? 'Active' : 'Inactive'}</td><td><button class="btn secondary smallbtn" data-user-action="reset" data-user-id="${safeText(u.id)}" data-user-email="${safeText(u.email)}">Reset Password</button> <button class="btn secondary smallbtn" data-user-action="toggle" data-user-id="${safeText(u.id)}" data-active="${u.is_active ? 'true' : 'false'}">${u.is_active ? 'Deactivate' : 'Activate'}</button></td></tr>`).join('');
+    }
+
+    async function initializeUserManagement() {
+        const section = $('userManagementSection');
+        if (!section) return;
+        try { await currentUser(); } catch (_) { return; }
+        if (!bytenexIsAdmin) { section.hidden = true; return; }
+        section.hidden = false;
+        $('refreshUsers').onclick = async () => { try { await refreshManagedUsers(); } catch (e) { alert(e.message); } };
+        $('createPortalUser').onclick = async () => {
+            try {
+                await currentAdmin();
+                const full_name = $('newUserName').value.trim();
+                const email = $('newUserEmail').value.trim().toLowerCase();
+                const password = $('newUserPassword').value;
+                const role = $('newUserRole').value;
+                if (!full_name || !email || !password) throw new Error('Please enter name, email and temporary password.');
+                if (password.length < 8) throw new Error('Password must contain at least 8 characters.');
+                if (!confirm(`Create ${role === 'admin' ? 'Admin' : 'Normal User'} account for ${email}?`)) return;
+                $('createPortalUser').disabled = true;
+                await callUserAdmin('create_user', { full_name, email, password, role });
+                $('newUserName').value = ''; $('newUserEmail').value = ''; $('newUserPassword').value = ''; $('newUserRole').value = 'user';
+                alert('User account created successfully.');
+                await refreshManagedUsers();
+            } catch (e) { alert(e.message || 'Could not create user.'); }
+            finally { $('createPortalUser').disabled = false; }
+        };
+        $('managedUsersRows').addEventListener('click', async event => {
+            const btn = event.target.closest('button[data-user-action]'); if (!btn) return;
+            const id = btn.dataset.userId;
+            try {
+                await currentAdmin();
+                if (btn.dataset.userAction === 'reset') {
+                    const password = prompt(`Enter a new temporary password for ${btn.dataset.userEmail} (minimum 8 characters):`);
+                    if (!password) return;
+                    if (password.length < 8) throw new Error('Password must contain at least 8 characters.');
+                    if (!confirm(`Reset password for ${btn.dataset.userEmail}?`)) return;
+                    await callUserAdmin('reset_password', { user_id: id, password });
+                    alert('Password reset successfully.');
+                } else {
+                    const currentlyActive = btn.dataset.active === 'true';
+                    if (!confirm(`${currentlyActive ? 'Deactivate' : 'Activate'} this account?`)) return;
+                    await callUserAdmin('set_active', { user_id: id, is_active: !currentlyActive });
+                    alert(`Account ${currentlyActive ? 'deactivated' : 'activated'} successfully.`);
+                }
+                await refreshManagedUsers();
+            } catch (e) { alert(e.message || 'User action failed.'); }
+        });
+        try { await refreshManagedUsers(); } catch (e) { console.error('User list could not load:', e); $('managedUsersRows').innerHTML = `<tr><td colspan="5">${safeText(e.message)}</td></tr>`; }
     }
 
     // =====================================
@@ -1299,6 +1398,7 @@ function pdf(d, jsPDFClass, mode='blob') {
                 if (error) throw error;
                 await loadParties();
     await loadItemMaster();
+    await initializeUserManagement();
             } catch (e) { alert(e.message || 'Could not update party status. Run the Party Master SQL migration first.'); }
         });
     }
@@ -1306,7 +1406,7 @@ function pdf(d, jsPDFClass, mode='blob') {
     async function loadParties() {
         $('partyRows').innerHTML = '<tr><td colspan="6">Loading parties from server...</td></tr>';
         try {
-            await currentAdmin();
+            await currentUser();
             const {data,error} = await db.from('parties').select('*').order('party_name',{ascending:true}).limit(1000);
             if (error) throw error;
             partyCache = data || [];
@@ -1325,7 +1425,7 @@ function pdf(d, jsPDFClass, mode='blob') {
         const btn = $('savePartyBtn');
         btn.disabled = true;
         try {
-            const user = await currentAdmin();
+            const user = await currentUser();
             data.updated_by = user.id;
             if (editingPartyId) {
                 const {error} = await db.from('parties').update(data).eq('id',editingPartyId);
@@ -1439,7 +1539,7 @@ function pdf(d, jsPDFClass, mode='blob') {
             const d = getData();
             if (!validateInvoice(d)) return;
             const jsPDFClass = await loadPDFLibrary();
-            const user = await currentAdmin();
+            const user = await currentUser();
             let invoiceNo = d.invoiceNo;
 
             if (status === 'final') {
@@ -1549,10 +1649,14 @@ function pdf(d, jsPDFClass, mode='blob') {
         const tbody = $('invoiceHistoryRows');
         tbody.innerHTML = '<tr><td colspan="6">Loading invoices...</td></tr>';
         try {
-            await currentAdmin();
+            await currentUser();
             const { data, error } = await db.from('invoices').select('*').order('created_at', { ascending: false }).limit(5000);
             if (error) throw error;
             historyCache = data || [];
+            const historyTitle = $('invoiceHistorySection').querySelector('h2');
+            const historyDescription = $('invoiceHistorySection').querySelector('.muted');
+            if (historyTitle) historyTitle.textContent = bytenexIsAdmin ? 'Document History – All Users' : 'My Document History';
+            if (historyDescription) historyDescription.textContent = bytenexIsAdmin ? 'Admin view: documents created by all users.' : 'Only documents created by your account are shown here.';
             renderInvoiceHistory();
             renderInvoiceSummary();
         } catch (error) {
@@ -1663,7 +1767,7 @@ function pdf(d, jsPDFClass, mode='blob') {
             const safeId = String(row.id).replace(/[^a-zA-Z0-9_-]/g, '');
             const statusLabel = status === 'draft' ? 'DRAFT' : (status === 'cancelled' ? 'CANCELLED' : 'FINAL');
             const openAction = status === 'draft' ? `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">Edit</button>` : `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">View</button>`;
-            const manageAction = status === 'draft' ? `<button type="button" class="btn danger smallbtn" data-delete-invoice="${safeId}">Delete</button>` : (status === 'final' ? `<button type="button" class="btn danger smallbtn" data-cancel-invoice="${safeId}">Cancel</button>` : '');
+            const manageAction = bytenexIsAdmin ? (status === 'draft' ? `<button type="button" class="btn danger smallbtn" data-delete-invoice="${safeId}">Delete</button>` : (status === 'final' ? `<button type="button" class="btn danger smallbtn" data-cancel-invoice="${safeId}">Cancel</button>` : '')) : '';
             const convertAction = ['quotation','proforma'].includes(row.document_type) && status === 'final' ? ` <button type="button" class="btn secondary smallbtn" data-convert-document="${safeId}">Convert to Invoice</button>` : '';
             const docLabel = ({invoice:'Invoice',quotation:'Quotation',proforma:'Proforma',challan:'Challan'})[row.document_type || 'invoice'] || 'Invoice';
             return `<tr><td><small>${docLabel}</small><br>${escapeHtml(row.invoice_no || 'Draft')}</td><td>${escapeHtml(row.invoice_date || '')}</td><td>${escapeHtml(row.customer_name || '')}</td><td>${money(row.total)}</td><td>${statusLabel}</td><td>${openAction}${convertAction} <button type="button" class="btn secondary smallbtn" data-pdf-invoice="${safeId}">PDF</button> ${manageAction}</td></tr>`;
@@ -1750,7 +1854,7 @@ function pdf(d, jsPDFClass, mode='blob') {
     $('invoiceSearch').addEventListener('input', renderInvoiceHistory);
     $('invoiceStatusFilter').addEventListener('change', renderInvoiceHistory);
 
-    // Load server-side customer master after admin authentication.
+    // Load shared customer and item masters for the authenticated account.
     await loadParties();
     await loadItemMaster();
 
@@ -1806,6 +1910,21 @@ function pdf(d, jsPDFClass, mode='blob') {
     });
 
     resetIdleLogoutTimer();
+
+    // Self-service password change for every authenticated user.
+    const changePasswordButton = $('changeOwnPassword');
+    if (changePasswordButton) changePasswordButton.onclick = async () => {
+        const password = prompt('Enter your new password (minimum 8 characters):');
+        if (!password) return;
+        if (password.length < 8) { alert('Password must contain at least 8 characters.'); return; }
+        const confirmPassword = prompt('Confirm your new password:');
+        if (password !== confirmPassword) { alert('Passwords do not match.'); return; }
+        try {
+            const { error } = await db.auth.updateUser({ password });
+            if (error) throw error;
+            alert('Your password has been changed successfully.');
+        } catch (error) { alert(error.message || 'Could not change password.'); }
+    };
 
     // Manual logout button.
     $('logout').onclick = async () => {
