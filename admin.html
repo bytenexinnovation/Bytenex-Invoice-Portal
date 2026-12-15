@@ -203,6 +203,7 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
 
 <div class="page-heading">
     <p class="eyebrow">ADMIN WORKSPACE</p>
+    <h2 id="welcomeUser" style="color:#ffffff;font-size:22px;font-weight:750;line-height:1.3;margin:0 0 12px;">Hi User! 👋</h2>
     <h1>Create Business Document</h1>
     <p class="muted">Create invoices, quotations, proforma invoices and delivery challans using shared customer and item records.</p>
     <div class="workspace-shortcuts">
@@ -1224,6 +1225,20 @@ function pdf(d, jsPDFClass, mode='blob') {
         bytenexIsAdmin = adminFlag === true;
         return user;
     }
+
+    async function showWelcomeUser() {
+        const welcomeElement = $('welcomeUser');
+        if (!welcomeElement) return;
+
+        try {
+            const displayName = await window.BytenexAuth.getDisplayName();
+            welcomeElement.textContent = `Hi ${displayName}! 👋`;
+        } catch (error) {
+            console.error('Could not load signed-in user name:', error);
+            welcomeElement.textContent = 'Hi User! 👋';
+        }
+    }
+
     async function currentAdmin() {
         const user = await currentUser();
         if (!bytenexIsAdmin) throw new Error('Admin permission required for this action.');
@@ -1895,6 +1910,9 @@ function pdf(d, jsPDFClass, mode='blob') {
     $('exportInvoiceExcel').onclick = exportInvoiceExcel;
     $('invoiceSearch').addEventListener('input', renderInvoiceHistory);
     $('invoiceStatusFilter').addEventListener('change', renderInvoiceHistory);
+
+    // Show the signed-in employee's name in the workspace heading.
+    await showWelcomeUser();
 
     // Load shared customer and item masters for the authenticated account.
     await loadParties();
