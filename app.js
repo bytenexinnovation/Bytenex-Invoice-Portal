@@ -85,8 +85,7 @@ window.BytenexAuth = {
         }
     },
 
-    // Check only whether a valid session exists.
-    // Role-based permissions are handled separately.
+    // Check whether a valid session exists
     requireLogin: async function() {
         try {
             const db = await loadSupabase();
@@ -125,6 +124,33 @@ window.BytenexAuth = {
         }
 
         return data.user;
+    },
+
+    // Get display name of logged-in user
+    getDisplayName: async function() {
+        const user = await this.getUser();
+
+        if (!user) {
+            return "User";
+        }
+
+        const metadata = user.user_metadata || {};
+        const appMetadata = user.app_metadata || {};
+
+        const fullName =
+            metadata.full_name ||
+            metadata.name ||
+            appMetadata.full_name ||
+            appMetadata.name;
+
+        if (typeof fullName === "string" && fullName.trim()) {
+            return fullName.trim();
+        }
+
+        // Fallback to email username
+        return user.email
+            ? user.email.split("@")[0]
+            : "User";
     },
 
     // Logout
