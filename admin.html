@@ -14,6 +14,17 @@
 .party-actions{display:flex;gap:6px;flex-wrap:wrap}
 .party-count{font-size:13px;color:#64748b}
 @media(max-width:640px){.party-scroll{max-height:300px}.party-editor{padding:12px}}
+/* Separate popup windows for administration and document history */
+.workspace-shortcuts{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px;position:relative;z-index:1}
+.workspace-modal{position:fixed;inset:0;z-index:3000;background:rgba(7,19,36,.68);display:flex;align-items:center;justify-content:center;padding:22px}
+.workspace-modal[hidden]{display:none!important}
+.workspace-modal-dialog{width:min(1180px,96vw);max-height:90vh;overflow:auto;background:#f3f6fb;border-radius:16px;padding:18px;box-shadow:0 24px 80px rgba(0,0,0,.3)}
+.workspace-modal-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;padding:4px 4px 12px;border-bottom:1px solid #dce5ef}
+.workspace-modal-head h2{margin:0;color:#102746;font-size:18px}
+.workspace-modal-dialog>.form-card{margin:0!important}
+body.modal-open{overflow:hidden}
+@media(max-width:640px){.workspace-modal{padding:8px}.workspace-modal-dialog{width:100%;max-height:94vh;padding:10px;border-radius:12px}.workspace-shortcuts .btn{flex:1}}
+
 </style>
 
 
@@ -194,6 +205,10 @@ td input,td select{min-width:65px;min-height:36px;padding:7px 8px!important;font
     <p class="eyebrow">ADMIN WORKSPACE</p>
     <h1>Create Business Document</h1>
     <p class="muted">Create invoices, quotations, proforma invoices and delivery challans using shared customer and item records.</p>
+    <div class="workspace-shortcuts">
+      <button class="btn secondary" type="button" id="openManageUsers" hidden>Manage Users</button>
+      <button class="btn secondary" type="button" id="openInvoiceHistory">Invoice History</button>
+    </div>
 </div>
 
 
@@ -1243,6 +1258,21 @@ function pdf(d, jsPDFClass, mode='blob') {
         body.innerHTML = users.map(u => `<tr><td>${safeText(u.full_name || '—')}</td><td>${safeText(u.email)}</td><td>${u.role === 'admin' ? 'Admin' : 'Normal User'}</td><td>${u.is_active ? 'Active' : 'Inactive'}</td><td><button class="btn secondary smallbtn" data-user-action="reset" data-user-id="${safeText(u.id)}" data-user-email="${safeText(u.email)}">Reset Password</button> <button class="btn secondary smallbtn" data-user-action="toggle" data-user-id="${safeText(u.id)}" data-active="${u.is_active ? 'true' : 'false'}">${u.is_active ? 'Deactivate' : 'Activate'}</button></td></tr>`).join('');
     }
 
+    function mountWorkspaceModal(sectionId, title) {
+        const section = $(sectionId); if (!section) return null;
+        const modal = document.createElement('div'); modal.className = 'workspace-modal'; modal.hidden = true;
+        modal.setAttribute('role','dialog'); modal.setAttribute('aria-modal','true'); modal.setAttribute('aria-label',title);
+        const dialog = document.createElement('div'); dialog.className = 'workspace-modal-dialog';
+        const head = document.createElement('div'); head.className = 'workspace-modal-head';
+        const heading = document.createElement('h2'); heading.textContent = title;
+        const close = document.createElement('button'); close.type = 'button'; close.className = 'btn secondary smallbtn'; close.textContent = 'Close ✕';
+        head.append(heading,close); dialog.append(head,section); modal.append(dialog); document.body.append(modal);
+        const closeModal = () => { modal.hidden = true; document.body.classList.remove('modal-open'); };
+        close.onclick = closeModal; modal.addEventListener('click',e=>{if(e.target===modal)closeModal();});
+        document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!modal.hidden)closeModal();});
+        return {open:()=>{modal.hidden=false;document.body.classList.add('modal-open');}};
+    }
+
     async function initializeUserManagement() {
         const section = $('userManagementSection');
         if (!section) return;
@@ -1254,6 +1284,9 @@ function pdf(d, jsPDFClass, mode='blob') {
         }
         if (!bytenexIsAdmin) { section.hidden = true; console.warn('User Management hidden: current account is not listed as an admin in admin_users.'); return; }
         section.hidden = false;
+        const userPopup = mountWorkspaceModal('userManagementSection', 'Manage Portal Users');
+        const userOpenButton = $('openManageUsers');
+        if (userOpenButton && userPopup) { userOpenButton.hidden = false; userOpenButton.onclick = async () => { userPopup.open(); try { await refreshManagedUsers(); } catch (e) { alert(e.message); } }; }
         $('refreshUsers').onclick = async () => { try { await refreshManagedUsers(); } catch (e) { alert(e.message); } };
         $('createPortalUser').onclick = async () => {
             try {
@@ -1843,6 +1876,13 @@ function pdf(d, jsPDFClass, mode='blob') {
         return String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
     }
 
+    const invoiceHistoryPopup = mountWorkspaceModal('invoiceHistorySection', 'Invoice & Document History');
+    $('openInvoiceHistory').onclick = async () => {
+        invoiceHistoryPopup?.open();
+        $('invoiceHistoryPanel').hidden = false;
+        $('toggleInvoiceHistory').innerText = 'Hide Invoice History';
+        await loadInvoiceHistory();
+    };
     $('toggleInvoiceHistory').onclick = async () => {
         const panel = $('invoiceHistoryPanel');
         panel.hidden = !panel.hidden;
