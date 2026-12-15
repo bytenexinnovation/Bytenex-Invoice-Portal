@@ -1,383 +1,497 @@
-\<!DOCTYPE html>
 
-\<html lang="en"> \<head>     \<meta charset="UTF-8">     \<meta name="viewport" content="width=device-width, initial-scale=1">     \<title>Login | Piebyte Invoice Portal\</title>
+<!DOCTYPE html>
+<html lang="en">
 
-```
-<link rel="stylesheet" href="css/style.css">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
 
-<style>
-    * { box-sizing: border-box; }
+    <title>Admin Login | Piebyte</title>
 
-    body {
-        margin: 0;
-        min-height: 100vh;
-        font-family: Inter, sans-serif;
-        color: #fff;
-        background: #050b18;
-        overflow-x: hidden;
-    }
+    <link rel="stylesheet" href="css/style.css">
 
-    body::before {
-        content: "";
-        position: fixed;
-        inset: 0;
-        z-index: -2;
-        background:
-            linear-gradient(rgba(0,180,255,.045) 1px, transparent 1px),
-            linear-gradient(90deg, rgba(0,180,255,.045) 1px, transparent 1px);
-        background-size: 45px 45px;
-        mask-image: linear-gradient(to bottom, black, transparent 95%);
-    }
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 
-    body::after {
-        content: "";
-        position: fixed;
-        width: 600px;
-        height: 600px;
-        top: 10%;
-        left: 50%;
-        transform: translateX(-50%);
-        background: radial-gradient(circle, rgba(0,136,255,.17), transparent 70%);
-        z-index: -1;
-        pointer-events: none;
-    }
+    <style>
 
-    .topbar {
-        height: 76px;
-        padding: 0 7%;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        border-bottom: 1px solid rgba(255,255,255,.08);
-        background: rgba(5,11,24,.75);
-        backdrop-filter: blur(15px);
-    }
+        * {
+            box-sizing: border-box;
+        }
 
-    .brand {
-        color: white;
-        text-decoration: none;
-        font-size: 25px;
-        font-weight: 800;
-        letter-spacing: 2px;
-    }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            font-family: 'Inter', sans-serif;
+            color: #ffffff;
+            background: #050b18;
+            overflow-x: hidden;
+        }
 
-    .brand span { color: #00c8ff; }
+        /* Digital Background */
 
-    .toplink {
-        color: #a9bdd5;
-        text-decoration: none;
-        font-size: 13px;
-    }
+        body::before {
+            content: "";
+            position: fixed;
+            inset: 0;
+            z-index: -2;
+            background:
+                linear-gradient(rgba(0, 180, 255, .045) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 180, 255, .045) 1px, transparent 1px);
+            background-size: 45px 45px;
+            mask-image: linear-gradient(to bottom, black, transparent 95%);
+        }
 
-    .toplink:hover { color: #00c8ff; }
+        body::after {
+            content: "";
+            position: fixed;
+            width: 600px;
+            height: 600px;
+            top: 10%;
+            left: 50%;
+            transform: translateX(-50%);
+            background: radial-gradient(circle, rgba(0, 136, 255, .17), transparent 70%);
+            z-index: -1;
+            pointer-events: none;
+        }
 
-    .login-wrap {
-        min-height: calc(100vh - 76px);
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        padding: 45px 20px;
-    }
+        /* Header */
 
-    .login-card {
-        width: 100%;
-        max-width: 440px;
-        padding: 42px 38px;
-        border: 1px solid rgba(0,190,255,.22);
-        border-radius: 20px;
-        background: rgba(11,23,43,.88);
-        backdrop-filter: blur(20px);
-        box-shadow: 0 0 45px rgba(0,140,255,.09), 0 25px 80px rgba(0,0,0,.4);
-        position: relative;
-        overflow: hidden;
-        animation: appear .7s ease;
-    }
+        .topbar {
+            height: 76px;
+            padding: 0 7%;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid rgba(255,255,255,.08);
+            background: rgba(5, 11, 24, .75);
+            backdrop-filter: blur(15px);
+        }
 
-    .login-card::before {
-        content: "";
-        position: absolute;
-        top: 0;
-        left: 15%;
-        width: 70%;
-        height: 2px;
-        background: linear-gradient(90deg, transparent, #00d5ff, transparent);
-    }
+        .brand {
+            color: white;
+            text-decoration: none;
+            font-size: 25px;
+            font-weight: 800;
+            letter-spacing: 2px;
+        }
 
-    @keyframes appear {
-        from { opacity: 0; transform: translateY(25px); }
-        to { opacity: 1; transform: translateY(0); }
-    }
+        .brand span {
+            color: #00c8ff;
+        }
 
-    .lock {
-        width: 68px;
-        height: 68px;
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        margin: 0 auto 24px;
-        border-radius: 18px;
-        font-size: 29px;
-        color: #00d5ff;
-        background: rgba(0,190,255,.10);
-        border: 1px solid rgba(0,190,255,.3);
-        box-shadow: 0 0 30px rgba(0,190,255,.12);
-    }
+        .toplink {
+            color: #a9bdd5;
+            text-decoration: none;
+            font-size: 13px;
+            transition: .3s;
+        }
 
-    .eyebrow {
-        text-align: center;
-        color: #00c8ff;
-        font-size: 10px;
-        font-weight: 700;
-        letter-spacing: 3px;
-        margin-bottom: 12px;
-    }
+        .toplink:hover {
+            color: #00c8ff;
+        }
 
-    h1 {
-        text-align: center;
-        font-size: 29px;
-        font-weight: 800;
-        margin: 0 0 12px;
-        letter-spacing: -.8px;
-    }
+        /* Main */
 
-    .muted {
-        text-align: center;
-        color: #91a6c1;
-        font-size: 13px;
-        line-height: 1.7;
-        margin-bottom: 32px;
-    }
+        .login-wrap {
+            min-height: calc(100vh - 76px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 45px 20px;
+        }
 
-    form label {
-        display: block;
-        color: #c9d8e9;
-        font-size: 12px;
-        font-weight: 600;
-        margin: 18px 0 9px;
-    }
+        .login-card {
+            width: 100%;
+            max-width: 440px;
+            padding: 42px 38px;
+            border: 1px solid rgba(0, 190, 255, .22);
+            border-radius: 20px;
+            background: rgba(11, 23, 43, .82);
+            backdrop-filter: blur(20px);
+            box-shadow:
+                0 0 45px rgba(0, 140, 255, .09),
+                0 25px 80px rgba(0, 0, 0, .4);
+            position: relative;
+            overflow: hidden;
+            animation: appear .7s ease;
+        }
 
-    form input {
-        width: 100%;
-        height: 49px;
-        padding: 0 15px;
-        border-radius: 9px;
-        border: 1px solid rgba(148,184,220,.18);
-        outline: none;
-        background: rgba(3,12,27,.8);
-        color: white;
-        font-family: inherit;
-        font-size: 13px;
-        transition: .3s;
-    }
+        .login-card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 15%;
+            width: 70%;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, #00d5ff, transparent);
+        }
 
-    form input::placeholder { color: #61758f; }
+        @keyframes appear {
+            from {
+                opacity: 0;
+                transform: translateY(25px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
 
-    form input:focus {
-        border-color: #00c8ff;
-        box-shadow: 0 0 0 3px rgba(0,200,255,.10);
-    }
+        /* Logo Icon */
 
-    #togglePassword {
-        color: #00c8ff;
-        font-size: 11px;
-        font-weight: 700;
-        padding: 8px;
-    }
+        .lock {
+            width: 68px;
+            height: 68px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            margin: 0 auto 24px;
+            border-radius: 18px;
+            font-size: 29px;
+            color: #00d5ff;
+            background: rgba(0, 190, 255, .10);
+            border: 1px solid rgba(0, 190, 255, .3);
+            box-shadow: 0 0 30px rgba(0, 190, 255, .12);
+        }
 
-    .btn.full {
-        width: 100%;
-        height: 51px;
-        margin-top: 23px;
-        border: none;
-        border-radius: 9px;
-        background: linear-gradient(110deg,#007bff,#00c8ff);
-        color: white;
-        font-family: inherit;
-        font-size: 13px;
-        font-weight: 700;
-        cursor: pointer;
-        transition: .3s;
-        box-shadow: 0 8px 25px rgba(0,153,255,.2);
-    }
+        .eyebrow {
+            text-align: center;
+            color: #00c8ff;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 3px;
+            margin-bottom: 12px;
+        }
 
-    .btn.full:hover {
-        transform: translateY(-2px);
-        box-shadow: 0 10px 30px rgba(0,190,255,.35);
-    }
+        h1 {
+            text-align: center;
+            font-size: 29px;
+            font-weight: 800;
+            margin: 0 0 12px;
+            letter-spacing: -.8px;
+        }
 
-    .btn.full:disabled {
-        opacity: .65;
-        cursor: not-allowed;
-        transform: none;
-    }
+        .muted {
+            text-align: center;
+            color: #91a6c1;
+            font-size: 13px;
+            line-height: 1.7;
+            margin-bottom: 32px;
+        }
 
-    .error {
-        color: #ff7070;
-        font-size: 12px;
-        margin: 12px 0 0;
-        min-height: 16px;
-        text-align: center;
-    }
+        /* Form */
 
-    .tiny {
-        text-align: center;
-        color: #70849e;
-        font-size: 11px;
-        margin: 27px 0 0;
-        letter-spacing: .3px;
-    }
+        form label {
+            display: block;
+            color: #c9d8e9;
+            font-size: 12px;
+            font-weight: 600;
+            margin: 18px 0 9px;
+        }
 
-    .tiny span { color: #00c8ff; font-weight: 700; }
+        form input {
+            width: 100%;
+            height: 49px;
+            padding: 0 15px;
+            border-radius: 9px;
+            border: 1px solid rgba(148, 184, 220, .18);
+            outline: none;
+            background: rgba(3, 12, 27, .8);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 13px;
+            transition: .3s;
+        }
 
-    .security-status {
-        display: flex;
-        justify-content: center;
-        align-items: center;
-        gap: 7px;
-        color: #7c94ae;
-        font-size: 10px;
-        margin-top: 17px;
-    }
+        form input::placeholder {
+            color: #61758f;
+        }
 
-    .status-dot {
-        width: 7px;
-        height: 7px;
-        border-radius: 50%;
-        background: #00df9a;
-        box-shadow: 0 0 9px #00df9a;
-    }
+        form input:focus {
+            border-color: #00c8ff;
+            box-shadow: 0 0 0 3px rgba(0, 200, 255, .10);
+        }
 
-    @media(max-width:500px) {
-        .topbar { padding: 0 22px; }
-        .login-card { padding: 35px 23px; }
-        h1 { font-size: 25px; }
-    }
-</style>
-```
+        #togglePassword {
+            color: #00c8ff;
+            font-size: 11px;
+            font-weight: 700;
+            padding: 8px;
+        }
 
-\</head>
+        /* Button */
 
-\<body>
+        .btn.full {
+            width: 100%;
+            height: 51px;
+            margin-top: 23px;
+            border: none;
+            border-radius: 9px;
+            background: linear-gradient(110deg, #007bff, #00c8ff);
+            color: #ffffff;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+            transition: .3s;
+            box-shadow: 0 8px 25px rgba(0, 153, 255, .2);
+        }
 
-\<header class="topbar">
-&#x20;   \<a class="brand" href="index.html">PIEBYTE\<span>.\</span>\</a>
-&#x20;   \<a class="toplink" href="index.html">← Home\</a>
-\</header>
+        .btn.full:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 30px rgba(0, 190, 255, .35);
+        }
 
-\<main class="login-wrap">
-&#x20;   \<section class="login-card">
+        .btn.full:disabled {
+            opacity: .65;
+            cursor: not-allowed;
+            transform: none;
+        }
 
-```
-    <div class="lock">⌑</div>
+        /* Error */
 
-    <p class="eyebrow">SECURE INVOICE PORTAL</p>
+        .error {
+            color: #ff7070;
+            font-size: 12px;
+            margin: 12px 0 0;
+            min-height: 16px;
+            text-align: center;
+        }
 
-    <h1>Welcome Back</h1>
+        /* Footer */
 
-    <p class="muted">
-        Sign in to access your Piebyte Invoice Management Portal.
-    </p>
+        .tiny {
+            text-align: center;
+            color: #70849e;
+            font-size: 11px;
+            margin: 27px 0 0;
+            letter-spacing: .3px;
+        }
 
-    <form id="loginForm">
+        .tiny span {
+            color: #00c8ff;
+            font-weight: 700;
+        }
 
-        <label for="email">Email Address</label>
-        <input
-            id="email"
-            type="email"
-            autocomplete="username"
-            placeholder="Enter your registered email"
-            required
-        >
+        .security-status {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            gap: 7px;
+            color: #7c94ae;
+            font-size: 10px;
+            margin-top: 17px;
+        }
 
-        <label for="password">Password</label>
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #00df9a;
+            box-shadow: 0 0 9px #00df9a;
+        }
 
-        <div style="position:relative;">
+        /* Mobile */
+
+        @media(max-width: 500px) {
+
+            .topbar {
+                padding: 0 22px;
+            }
+
+            .login-card {
+                padding: 35px 23px;
+            }
+
+            h1 {
+                font-size: 25px;
+            }
+
+        }
+
+    </style>
+
+</head>
+
+<body>
+
+<header class="topbar">
+
+    <a class="brand" href="index.html">
+        PIEBYTE<span>.</span>
+    </a>
+
+    <a class="toplink" href="index.html">
+        ← Home
+    </a>
+
+</header>
+
+
+<main class="login-wrap">
+
+    <section class="login-card">
+
+        <div class="lock">⌑</div>
+
+        <p class="eyebrow">SECURE ADMIN PORTAL</p>
+
+        <h1>Welcome Back</h1>
+
+        <p class="muted">
+            Sign in to access your Piebyte Invoice
+            Management Dashboard.
+        </p>
+
+
+        <form id="loginForm">
+
+            <label for="email">Admin Email</label>
+
             <input
-                id="password"
-                type="password"
-                autocomplete="current-password"
-                placeholder="Enter your password"
+                id="email"
+                type="email"
+                autocomplete="username"
+                placeholder="Enter admin email"
                 required
-                style="padding-right:65px;"
             >
 
+
+            <label for="password">Password</label>
+
+            <div style="position:relative;">
+
+                <input
+                    id="password"
+                    type="password"
+                    autocomplete="current-password"
+                    placeholder="Enter password"
+                    required
+                    style="width:100%;padding-right:65px;"
+                >
+
+                <button
+                    type="button"
+                    id="togglePassword"
+                    style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;"
+                >
+                    Show
+                </button>
+
+            </div>
+
+
+            <p
+                id="error"
+                class="error"
+                aria-live="polite"
+            ></p>
+
+
             <button
-                type="button"
-                id="togglePassword"
-                style="position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:none;cursor:pointer;"
-            >Show</button>
+                class="btn full"
+                id="loginBtn"
+                type="submit"
+            >
+                Login to Dashboard →
+            </button>
+
+        </form>
+
+
+        <div class="security-status">
+            <span class="status-dot"></span>
+            Secure Admin Access
         </div>
 
-        <p id="error" class="error" aria-live="polite"></p>
 
-        <button class="btn full" id="loginBtn" type="submit">
-            Login to Portal →
-        </button>
+        <p class="tiny">
+            Powered by <span>Piebyte</span>
+        </p>
 
-    </form>
+    </section>
 
-    <div class="security-status">
-        <span class="status-dot"></span>
-        Secure Supabase Authentication
-    </div>
+</main>
 
-    <p class="tiny">Powered by <span>Piebyte</span></p>
 
-</section>
-```
+<script src="app.js"></script>
 
-\</main>
+<script>
 
-\<script src="app.js">\</script>
-
-\<script>
 const loginForm = document.getElementById("loginForm");
 const loginBtn = document.getElementById("loginBtn");
 const errorBox = document.getElementById("error");
 const passwordInput = document.getElementById("password");
 
-document.getElementById("togglePassword").addEventListener("click", function () {
-&#x20;   const show = passwordInput.type === "password";
-&#x20;   passwordInput.type = show ? "text" : "password";
-&#x20;   this.innerText = show ? "Hide" : "Show";
+
+// Show / Hide Password
+
+document.getElementById("togglePassword").addEventListener("click", function() {
+
+    if (passwordInput.type === "password") {
+
+        passwordInput.type = "text";
+        this.innerText = "Hide";
+
+    } else {
+
+        passwordInput.type = "password";
+        this.innerText = "Show";
+
+    }
+
 });
 
-loginForm.addEventListener("submit", async function (e) {
-&#x20;   e.preventDefault();
 
-&#x20;   errorBox.textContent = "";
-&#x20;   loginBtn.disabled = true;
-&#x20;   loginBtn.innerText = "Authenticating...";
+// Supabase Login
 
-&#x20;   try {
-&#x20;       const email = document.getElementById("email").value.trim();
-&#x20;       const password = passwordInput.value;
+loginForm.addEventListener("submit", async function(e) {
 
-&#x20;       if (!window\.BytenexAuth || typeof window\.BytenexAuth.login !== "function") {
-&#x20;           throw new Error("Authentication module not loaded. Please refresh the page.");
-&#x20;       }
+    e.preventDefault();
 
-&#x20;       const result = await window\.BytenexAuth.login(email, password);
+    errorBox.textContent = "";
 
-&#x20;       if (result && result.success) {
-&#x20;           loginBtn.innerText = "Login Successful...";
-&#x20;           window\.location.replace("admin.html");
-&#x20;           return;
-&#x20;       }
+    loginBtn.disabled = true;
+    loginBtn.innerText = "Authenticating...";
 
-&#x20;       errorBox.textContent = result?.message || "Invalid login credentials.";
-&#x20;   } catch (error) {
-&#x20;       console.error("Login error:", error);
-&#x20;       errorBox.textContent = error.message || "Unable to connect. Please try again.";
-&#x20;   }
+    try {
 
-&#x20;   loginBtn.disabled = false;
-&#x20;   loginBtn.innerText = "Login to Portal →";
+        const email = document.getElementById("email").value.trim();
+        const password = passwordInput.value;
+
+        const result = await window.BytenexAuth.login(email, password);
+
+        if (result.success) {
+
+            loginBtn.innerText = "Login Successful...";
+
+            window.location.replace("admin.html");
+
+        } else {
+
+            errorBox.textContent = result.message || "Invalid login credentials.";
+
+            loginBtn.disabled = false;
+            loginBtn.innerText = "Login to Dashboard →";
+
+        }
+
+    } catch (error) {
+
+        console.error("Login error:", error);
+
+        errorBox.textContent = "Unable to connect. Please try again.";
+
+        loginBtn.disabled = false;
+        loginBtn.innerText = "Login to Dashboard →";
+
+    }
+
 });
-\</script>
 
-\</body>
-\</html>
+</script>
+
+</body>
+</html>
