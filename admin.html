@@ -1186,6 +1186,7 @@ function pdf(d, jsPDFClass, mode='blob') {
     let editingInvoiceId = null;
     let editingInvoiceStatus = null;
     let editingRevisionOf = null;
+    let editingInvoiceOwnerId = null;
     let historyCache = [];
 
     function invoicePayload(d, userId, status, invoiceNo) {
@@ -1246,10 +1247,12 @@ function pdf(d, jsPDFClass, mode='blob') {
     }
 
     let bytenexIsAdmin = false;
+    let currentSignedInUserId = null;
     async function currentUser() {
         const { data: sessionData, error: sessionError } = await db.auth.getSession();
         if (sessionError || !sessionData.session) throw new Error('Session expired. Please login again.');
         const user = sessionData.session.user;
+        currentSignedInUserId = user.id;
         const { data: adminFlag, error: roleError } = await db.rpc('is_bytenex_admin');
         if (roleError) throw new Error('Could not verify user permissions: ' + roleError.message);
         bytenexIsAdmin = adminFlag === true;
@@ -1633,6 +1636,8 @@ function pdf(d, jsPDFClass, mode='blob') {
 
             btn.innerText = status === 'draft' ? 'Saving Draft...' : 'Finalizing...';
             const payload = invoicePayload(d, user.id, status, invoiceNo);
+            // Preserve the original owner when an admin edits another user's draft.
+            if (editingInvoiceId && editingInvoiceOwnerId) payload.created_by = editingInvoiceOwnerId;
             if (status === 'final') payload.finalized_at = new Date().toISOString();
 
             let result;
@@ -1703,6 +1708,7 @@ function pdf(d, jsPDFClass, mode='blob') {
         editingInvoiceId = row.id;
         editingInvoiceStatus = row.status || 'final';
         editingRevisionOf = row.revision_of || null;
+        editingInvoiceOwnerId = row.created_by || null;
         selectedPartyId = row.party_id || null;
         $('partyQuickSelect').value = selectedPartyId || '';
         $('saveDraft').disabled = editingInvoiceStatus !== 'draft';
@@ -1718,6 +1724,7 @@ function pdf(d, jsPDFClass, mode='blob') {
         editingInvoiceId = null;
         editingInvoiceStatus = null;
         editingRevisionOf = null;
+        editingInvoiceOwnerId = null;
         selectedPartyId = null;
         if ($('partyQuickSelect')) $('partyQuickSelect').value = '';
         $('invoiceForm').reset();
@@ -1734,7 +1741,8 @@ function pdf(d, jsPDFClass, mode='blob') {
             await currentUser();
             const { data, error } = await db.from('invoices').select('*').order('created_at', { ascending: false }).limit(5000);
             if (error) throw error;
-            historyCache = data || [];
+            // RLS is the security boundary; this client-side filter also keeps the UI scoped.
+            historyCache = bytenexIsAdmin ? (data || []) : (data || []).filter(row => row.created_by === currentSignedInUserId);
             const historyTitle = $('invoiceHistorySection').querySelector('h2');
             const historyDescription = $('invoiceHistorySection').querySelector('.muted');
             if (historyTitle) historyTitle.textContent = bytenexIsAdmin ? 'Document History – All Users' : 'My Document History';
@@ -1848,7 +1856,9 @@ function pdf(d, jsPDFClass, mode='blob') {
             const status = row.status || 'final';
             const safeId = String(row.id).replace(/[^a-zA-Z0-9_-]/g, '');
             const statusLabel = status === 'draft' ? 'DRAFT' : (status === 'cancelled' ? 'CANCELLED' : 'FINAL');
-            const openAction = status === 'draft' ? `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">Edit</button>` : `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">View</button>${status === 'final' ? ` <button type="button" class="btn secondary smallbtn" data-revise-invoice="${safeId}">Edit as New Revision</button>` : ''}`;
+            const isOwner = row.created_by === currentSignedInUserId;
+            const canManage = bytenexIsAdmin || isOwner;
+            const openAction = status === 'draft' ? (canManage ? `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">Edit</button>` : 'View') : `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">View</button>${status === 'final' && canManage ? ` <button type="button" class="btn secondary smallbtn" data-revise-invoice="${safeId}">Edit as New Revision</button>` : ''}`;
             const manageAction = bytenexIsAdmin ? (status === 'draft' ? `<button type="button" class="btn danger smallbtn" data-delete-invoice="${safeId}">Delete</button>` : (status === 'final' ? `<button type="button" class="btn danger smallbtn" data-cancel-invoice="${safeId}">Cancel</button>` : '')) : '';
             const convertAction = ['quotation','proforma'].includes(row.document_type) && status === 'final' ? ` <button type="button" class="btn secondary smallbtn" data-convert-document="${safeId}">Convert to Invoice</button>` : '';
             const docLabel = ({invoice:'Invoice',quotation:'Quotation',proforma:'Proforma',challan:'Challan'})[row.document_type || 'invoice'] || 'Invoice';
@@ -1857,13 +1867,15 @@ function pdf(d, jsPDFClass, mode='blob') {
         $('invoiceHistoryRows').querySelectorAll('[data-open-invoice]').forEach(button => {
             button.onclick = () => {
                 const row = historyCache.find(item => String(item.id) === button.dataset.openInvoice);
-                if (row) fillInvoiceForm(row);
+                if (row && (bytenexIsAdmin || row.created_by === currentSignedInUserId)) fillInvoiceForm(row);
+                else if (row) alert('You can only open invoices created by your account.');
             };
         });
         $('invoiceHistoryRows').querySelectorAll('[data-revise-invoice]').forEach(button => {
             button.onclick = async () => {
                 const row = historyCache.find(item => String(item.id) === button.dataset.reviseInvoice);
                 if (!row || normalizedStatus(row) !== 'final') return;
+                if (!bytenexIsAdmin && row.created_by !== currentSignedInUserId) { alert('You can only revise invoices created by your account.'); return; }
                 if (!confirm('Create an editable revision of ' + (row.invoice_no || 'this invoice') + '? The finalized original will remain unchanged.')) return;
                 try {
                     const user = await currentUser();
@@ -1872,7 +1884,7 @@ function pdf(d, jsPDFClass, mode='blob') {
                     revision.invoice_no = 'DRAFT-REV-' + (window.crypto?.randomUUID ? crypto.randomUUID() : Date.now());
                     revision.status = 'draft';
                     revision.revision_of = row.id;
-                    revision.created_by = user.id;
+                    revision.created_by = row.created_by || user.id;
                     const { data, error } = await db.from('invoices').insert(revision).select('*').single();
                     if (error) throw error;
                     editingRevisionOf = row.id;
@@ -1890,6 +1902,7 @@ function pdf(d, jsPDFClass, mode='blob') {
             button.onclick = async () => {
                 const row = historyCache.find(item => String(item.id) === button.dataset.deleteInvoice);
                 if (!row || (row.status || 'final') !== 'draft') return;
+                if (!bytenexIsAdmin && row.created_by !== currentSignedInUserId) { alert('You can only delete your own draft.'); return; }
                 if (!confirm('Permanently delete this draft invoice? This action cannot be undone.')) return;
                 try {
                     await currentAdmin();
