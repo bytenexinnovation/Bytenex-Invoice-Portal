@@ -1185,6 +1185,7 @@ function pdf(d, jsPDFClass, mode='blob') {
     // =====================================
     let editingInvoiceId = null;
     let editingInvoiceStatus = null;
+    let editingRevisionOf = null;
     let historyCache = [];
 
     function invoicePayload(d, userId, status, invoiceNo) {
@@ -1230,6 +1231,7 @@ function pdf(d, jsPDFClass, mode='blob') {
             signatory: d.signatory || null,
             terms: d.terms || null,
             status: status,
+            revision_of: editingRevisionOf,
             created_by: userId
         };
     }
@@ -1700,6 +1702,7 @@ function pdf(d, jsPDFClass, mode='blob') {
         calc();
         editingInvoiceId = row.id;
         editingInvoiceStatus = row.status || 'final';
+        editingRevisionOf = row.revision_of || null;
         selectedPartyId = row.party_id || null;
         $('partyQuickSelect').value = selectedPartyId || '';
         $('saveDraft').disabled = editingInvoiceStatus !== 'draft';
@@ -1714,6 +1717,7 @@ function pdf(d, jsPDFClass, mode='blob') {
         $('documentType').value='invoice'; syncDocumentType();
         editingInvoiceId = null;
         editingInvoiceStatus = null;
+        editingRevisionOf = null;
         selectedPartyId = null;
         if ($('partyQuickSelect')) $('partyQuickSelect').value = '';
         $('invoiceForm').reset();
@@ -1844,7 +1848,7 @@ function pdf(d, jsPDFClass, mode='blob') {
             const status = row.status || 'final';
             const safeId = String(row.id).replace(/[^a-zA-Z0-9_-]/g, '');
             const statusLabel = status === 'draft' ? 'DRAFT' : (status === 'cancelled' ? 'CANCELLED' : 'FINAL');
-            const openAction = status === 'draft' ? `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">Edit</button>` : `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">View</button>`;
+            const openAction = status === 'draft' ? `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">Edit</button>` : `<button type="button" class="btn secondary smallbtn" data-open-invoice="${safeId}">View</button>${status === 'final' ? ` <button type="button" class="btn secondary smallbtn" data-revise-invoice="${safeId}">Edit as New Revision</button>` : ''}`;
             const manageAction = bytenexIsAdmin ? (status === 'draft' ? `<button type="button" class="btn danger smallbtn" data-delete-invoice="${safeId}">Delete</button>` : (status === 'final' ? `<button type="button" class="btn danger smallbtn" data-cancel-invoice="${safeId}">Cancel</button>` : '')) : '';
             const convertAction = ['quotation','proforma'].includes(row.document_type) && status === 'final' ? ` <button type="button" class="btn secondary smallbtn" data-convert-document="${safeId}">Convert to Invoice</button>` : '';
             const docLabel = ({invoice:'Invoice',quotation:'Quotation',proforma:'Proforma',challan:'Challan'})[row.document_type || 'invoice'] || 'Invoice';
@@ -1854,6 +1858,32 @@ function pdf(d, jsPDFClass, mode='blob') {
             button.onclick = () => {
                 const row = historyCache.find(item => String(item.id) === button.dataset.openInvoice);
                 if (row) fillInvoiceForm(row);
+            };
+        });
+        $('invoiceHistoryRows').querySelectorAll('[data-revise-invoice]').forEach(button => {
+            button.onclick = async () => {
+                const row = historyCache.find(item => String(item.id) === button.dataset.reviseInvoice);
+                if (!row || normalizedStatus(row) !== 'final') return;
+                if (!confirm('Create an editable revision of ' + (row.invoice_no || 'this invoice') + '? The finalized original will remain unchanged.')) return;
+                try {
+                    const user = await currentUser();
+                    const revision = { ...row };
+                    ['id','created_at','updated_at','finalized_at','cancelled_at','cancellation_reason'].forEach(k => delete revision[k]);
+                    revision.invoice_no = 'DRAFT-REV-' + (window.crypto?.randomUUID ? crypto.randomUUID() : Date.now());
+                    revision.status = 'draft';
+                    revision.revision_of = row.id;
+                    revision.created_by = user.id;
+                    const { data, error } = await db.from('invoices').insert(revision).select('*').single();
+                    if (error) throw error;
+                    editingRevisionOf = row.id;
+                    fillInvoiceForm(data);
+                    editingRevisionOf = row.id;
+                    $('invoiceNo').value = revision.invoice_no;
+                    alert('Revision draft created. The original finalized invoice is unchanged. Save as draft or finalize to create a new invoice number.');
+                    await loadInvoiceHistory();
+                } catch (error) {
+                    alert(error.message || 'Could not create invoice revision. Ensure the revision_of SQL migration is applied and insert permission is enabled.');
+                }
             };
         });
         $('invoiceHistoryRows').querySelectorAll('[data-delete-invoice]').forEach(button => {
